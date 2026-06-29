@@ -1,0 +1,10 @@
+# 下载的二进制
+/bin/
+
+# 运行时数据：cookies 登录状态 / 发布图片挂载目录
+docker/data/*
+docker/images/*
+!docker/data/.gitkeep
+!docker/images/.gitkeep
+
+*.log

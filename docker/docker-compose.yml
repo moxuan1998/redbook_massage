@@ -1,0 +1,19 @@
+services:
+  xiaohongshu-mcp:
+    # Docker Hub 官方镜像（默认）
+    image: xpzouying/xiaohongshu-mcp:latest
+    # 国内加速（阿里云）：如拉取缓慢，注释上面一行并取消注释下面一行
+    # image: crpi-hocnvtkomt7w9v8t.cn-beijing.personal.cr.aliyuncs.com/xpzouying/xiaohongshu-mcp:latest
+    container_name: xiaohongshu-mcp
+    restart: unless-stopped
+    ports:
+      - "18060:18060"
+    volumes:
+      # cookies 登录状态持久化
+      - ./data:/app/data
+      # 发布本地图片时的挂载目录（按需把图片放到 ./images）
+      - ./images:/app/images
+    environment:
+      # 可选：HTTP/HTTPS/SOCKS5 代理
+      # - XHS_PROXY=http://user:pass@proxy:port
+      - TZ=Asia/Shanghai
