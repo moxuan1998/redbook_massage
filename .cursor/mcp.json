@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "xiaohongshu": {
+      "url": "http://localhost:18060/mcp",
+      "description": "小红书 MCP 服务 (xiaohongshu-mcp) - Streamable HTTP"
+    }
+  }
+}

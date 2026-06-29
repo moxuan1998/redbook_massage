@@ -1,0 +1,37 @@
+redbook_massage — 小红书 MCP & Skills 工作区
+=============================================
+
+本仓库集成并依赖以下第三方开源项目，特此致谢：
+
+1. xiaohongshu-mcp
+   - 仓库: https://github.com/xpzouying/xiaohongshu-mcp
+   - 用途: 提供小红书操作的 MCP 服务（登录、发布、搜索、互动等）。
+   - 本仓库不包含其源码，仅通过 docker-compose / 预编译二进制运行该服务，
+     并提供连接配置。请遵循上游项目的许可与使用条款。
+
+2. autoclaw-cc/xiaohongshu-mcp-skills
+   - 仓库: https://github.com/autoclaw-cc/xiaohongshu-mcp-skills
+   - 许可: MIT License, Copyright (c) 2026 Auto-Claw-CC
+   - 用途: 本仓库 .claude/skills/ 下的 Agent Skills 在结构与流程上参考了该项目。
+
+   MIT License
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+Agent Skills 开放标准: https://agentskills.io
