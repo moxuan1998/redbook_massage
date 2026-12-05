@@ -4,7 +4,6 @@ import { api } from "../api"
 import {
   CATEGORY,
   SOURCE,
-  addDays,
   dayLabel,
   monthEnd,
   monthLabel,
@@ -12,15 +11,13 @@ import {
   centsFromYuanInput,
   periodLabel,
   shanghaiToday,
-  shiftMonth,
   splitFee,
   weekEnd,
   weekStart,
   yuan,
 } from "../format"
+import { PeriodPager, type Period } from "../PeriodPager"
 import type { Books, Clock, Expense, Service, Technician } from "../types"
-
-type Period = "day" | "week" | "month" | "year"
 
 function rangeOf(period: Period, day: string) {
   if (period === "day") return { from: day, to: day }
@@ -62,13 +59,6 @@ export function BookPage() {
     load()
   }, [range.from, range.to])
 
-  function shift(delta: number) {
-    if (period === "day") setDay(addDays(day, delta))
-    else if (period === "week") setDay(addDays(day, delta * 7))
-    else if (period === "month") setDay(shiftMonth(day, delta))
-    else setDay(`${Number(day.slice(0, 4)) + delta}-01-01`)
-  }
-
   const activeTechs = catalog.technicians.filter((person) => person.active)
   const activeServices = catalog.services.filter((item) => item.active)
 
@@ -94,19 +84,7 @@ export function BookPage() {
           </button>
         ))}
       </div>
-      <div className="pager">
-        <button onClick={() => shift(-1)}>上一段</button>
-        <strong>
-          {period === "day"
-            ? day
-            : period === "week"
-              ? `${dayLabel(weekStart(day))}–${dayLabel(weekEnd(day))}`
-              : period === "month"
-                ? day.slice(0, 7)
-                : day.slice(0, 4)}
-        </strong>
-        <button onClick={() => shift(1)}>下一段</button>
-      </div>
+      <PeriodPager period={period} day={day} onDay={setDay} />
       {error && <div className="error">{error}</div>}
       <div className="stats">
         <div>

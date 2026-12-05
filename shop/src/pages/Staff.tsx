@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react"
 
 import { api } from "../api"
-import { SOURCE, addDays, dayLabel, monthEnd, monthLabel, monthStart, periodLabel, shanghaiToday, shiftMonth, weekEnd, weekStart, yuan } from "../format"
+import { SOURCE, dayLabel, monthEnd, monthLabel, monthStart, periodLabel, shanghaiToday, weekEnd, weekStart, yuan } from "../format"
+import { PeriodPager, type Period } from "../PeriodPager"
 import type { Books, Clock, Technician } from "../types"
-
-type Period = "day" | "week" | "month" | "year"
 
 function groupClocks(clocks: Clock[], by: "day" | "month") {
   const map = new Map<string, Clock[]>()
@@ -130,13 +129,6 @@ export function StaffPage() {
   ]
   const shown = (books?.byTechnician ?? []).filter((row) => selected === "" || row.name === selected)
 
-  function shift(delta: number) {
-    if (period === "day") setDay(addDays(day, delta))
-    else if (period === "week") setDay(addDays(day, delta * 7))
-    else if (period === "month") setDay(shiftMonth(day, delta))
-    else setDay(`${Number(day.slice(0, 4)) + delta}-01-01`)
-  }
-
   return (
     <>
       <header className="top">
@@ -159,19 +151,7 @@ export function StaffPage() {
           </button>
         ))}
       </div>
-      <div className="pager">
-        <button onClick={() => shift(-1)}>上一段</button>
-        <strong>
-          {period === "day"
-            ? day
-            : period === "week"
-              ? `${dayLabel(weekStart(day))}–${dayLabel(weekEnd(day))}`
-              : period === "month"
-                ? day.slice(0, 7)
-                : day.slice(0, 4)}
-        </strong>
-        <button onClick={() => shift(1)}>下一段</button>
-      </div>
+      <PeriodPager period={period} day={day} onDay={setDay} />
       {error && <div className="error">{error}</div>}
       <p className="formula">这里是技师拿到的一半。这笔钱不算店铺收入。</p>
       <div className="chips">
