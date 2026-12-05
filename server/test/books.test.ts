@@ -1,16 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DatabaseSync } from "node:sqlite"
-
 import { createApp } from "../src/app.js"
-import { ensureMenu, migrate, seed } from "../src/db.js"
+import { applySchema, ensureMenu, openMemory, seed } from "../src/db.js"
 import { addCalendarDays, monthEnd, monthStart, shanghaiDate, weekEnd, weekStart } from "../src/dates.js"
 
-function setup() {
-  const db = new DatabaseSync(":memory:")
-  migrate(db)
-  seed(db)
+async function setup() {
+  const db = await openMemory()
+  await applySchema(db)
+  await seed(db)
   return createApp(db)
 }
 
@@ -19,7 +17,7 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 test("a clock and an expense land on that day, and nowhere else", async () => {
-  const app = setup()
+  const app = await setup()
   const today = shanghaiDate()
   const catalog = await json<{
     technicians: Array<{ id: number; name: string }>
@@ -92,7 +90,7 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
 })
 
 test("month and year roll the same entries up, and a correction rewrites the total", async () => {
-  const app = setup()
+  const app = await setup()
   const today = shanghaiDate()
   const catalog = await json<{
     technicians: Array<{ id: number; name: string }>
@@ -159,7 +157,7 @@ test("a week counts each technician's clocks and leaves out the days outside it"
   assert.equal(weekStart("2026-12-06"), "2026-11-30")
   assert.equal(weekStart("2026-11-30"), "2026-11-30")
 
-  const app = setup()
+  const app = await setup()
   const catalog = await json<{
     technicians: Array<{ id: number; name: string }>
     services: Array<{ id: number; name: string }>
@@ -218,7 +216,7 @@ test("a week counts each technician's clocks and leaves out the days outside it"
 })
 
 test("catalog names can be added and turned off, and a bad amount is refused", async () => {
-  const app = setup()
+  const app = await setup()
   const added = await app.request("/api/technicians", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -290,9 +288,9 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
 })
 
 test("turning a service off keeps the clocks that already used it", async () => {
-  const db = new DatabaseSync(":memory:")
-  migrate(db)
-  seed(db)
+  const db = await openMemory()
+  await applySchema(db)
+  await seed(db)
   const app = createApp(db)
   const today = shanghaiDate()
   const catalog = await json<{
@@ -315,7 +313,7 @@ test("turning a service off keeps the clocks that already used it", async () => 
     body: JSON.stringify({ active: false, price: 1 }),
   })
   assert.equal(off.status, 200)
-  ensureMenu(db)
+  await ensureMenu(db)
 
   const after = await json<{
     services: Array<{ id: number; name: string; priceCents: number; active: boolean }>

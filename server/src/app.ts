@@ -1,9 +1,8 @@
-import type { DatabaseSync } from "node:sqlite"
 import { Hono } from "hono"
-import { cors } from "hono/cors"
 
-import { HttpError } from "./errors.js"
-import { EXPENSE_CATEGORIES, isExpenseCategory, isSource, splitFee, yuanToCents, type ExpenseCategory, type Source } from "./money.js"
+import type { Db } from "./db"
+import { HttpError } from "./errors"
+import { EXPENSE_CATEGORIES, isExpenseCategory, isSource, splitFee, yuanToCents, type ExpenseCategory, type Source } from "./money"
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -28,17 +27,34 @@ type ExpenseRow = {
   note: string
 }
 
-export function createApp(db: DatabaseSync) {
+function duplicate(error: unknown) {
+  if (typeof error === "object" && error !== null && "code" in error && (error as { code: string }).code === "23505") return true
+  const message = error instanceof Error ? error.message : String(error)
+  return /unique|duplicate/i.test(message)
+}
+
+function num(value: unknown) {
+  return Number(value)
+}
+
+export function createApp(db: Db) {
   const app = new Hono()
   app.onError((err, c) => {
     if (err instanceof HttpError) {
       const status = err.status === 404 ? 404 : err.status === 500 ? 500 : 400
       return c.json({ error: err.message }, status)
     }
-    console.error(err)
+    console.error(err instanceof Error ? err.message : "记账服务出错了")
     return c.json({ error: "记账服务出错了" }, 500)
   })
-  app.use("/api/*", cors())
+
+  app.use("/api/*", async (c, next) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      const origin = c.req.header("origin")
+      if (origin && origin !== new URL(c.req.url).origin) throw new HttpError(400, "来源不对")
+    }
+    await next()
+  })
 
   function dayOf(value: unknown, fallback: string) {
     const day = String(value ?? fallback)
@@ -47,13 +63,12 @@ export function createApp(db: DatabaseSync) {
   }
 
   function rangeOf(fromQuery: string | undefined, toQuery: string | undefined) {
-    const today = new Date()
     const todayText = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Shanghai",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(today)
+    }).format(new Date())
     const from = dayOf(fromQuery || todayText, todayText)
     const to = dayOf(toQuery || from, from)
     if (from > to) throw new HttpError(400, "日期范围不对")
@@ -61,23 +76,24 @@ export function createApp(db: DatabaseSync) {
   }
 
   function presentTech(row: Technician) {
-    return { id: row.id, name: row.name, active: Boolean(row.active) }
+    return { id: num(row.id), name: row.name, active: num(row.active) === 1 }
   }
 
   function presentService(row: Service) {
-    return { id: row.id, name: row.name, priceCents: row.price_cents, active: Boolean(row.active) }
+    return { id: num(row.id), name: row.name, priceCents: num(row.price_cents), active: num(row.active) === 1 }
   }
 
   function presentClock(row: ClockRow) {
-    const split = splitFee(row.amount_cents)
+    const amountCents = num(row.amount_cents)
+    const split = splitFee(amountCents)
     return {
-      id: row.id,
+      id: num(row.id),
       occurredOn: row.occurred_on,
-      technicianId: row.technician_id,
+      technicianId: row.technician_id === null ? null : num(row.technician_id),
       technicianName: row.technician_name,
-      serviceId: row.service_id,
+      serviceId: row.service_id === null ? null : num(row.service_id),
       serviceName: row.service_name,
-      amountCents: row.amount_cents,
+      amountCents,
       incomeCents: split.incomeCents,
       technicianCents: split.technicianCents,
       source: row.source,
@@ -87,24 +103,22 @@ export function createApp(db: DatabaseSync) {
 
   function presentExpense(row: ExpenseRow) {
     return {
-      id: row.id,
+      id: num(row.id),
       occurredOn: row.occurred_on,
       category: row.category,
-      amountCents: row.amount_cents,
+      amountCents: num(row.amount_cents),
       note: row.note,
     }
   }
 
-  function getTech(id: number): Technician {
-    const row = db.prepare(`SELECT id, name, active FROM technicians WHERE id = ?`).get(id) as Technician | undefined
+  async function getTech(id: number): Promise<Technician> {
+    const row = await db.get<Technician>(`select id, name, active from technicians where id = $1`, [id])
     if (!row) throw new HttpError(400, "技师不存在")
     return row
   }
 
-  function getService(id: number): Service {
-    const row = db.prepare(`SELECT id, name, price_cents, active FROM services WHERE id = ?`).get(id) as
-      | Service
-      | undefined
+  async function getService(id: number): Promise<Service> {
+    const row = await db.get<Service>(`select id, name, price_cents, active from services where id = $1`, [id])
     if (!row) throw new HttpError(400, "项目不存在")
     return row
   }
@@ -124,11 +138,11 @@ export function createApp(db: DatabaseSync) {
     }),
   )
 
-  app.get("/api/catalog", (c) => {
-    const technicians = db.prepare(`SELECT id, name, active FROM technicians ORDER BY active DESC, id`).all() as Technician[]
-    const services = db
-      .prepare(`SELECT id, name, price_cents, active FROM services ORDER BY price_cents DESC, id`)
-      .all() as Service[]
+  app.get("/api/catalog", async (c) => {
+    const technicians = await db.all<Technician>(`select id, name, active from technicians order by active desc, id`)
+    const services = await db.all<Service>(
+      `select id, name, price_cents, active from services order by price_cents desc, id`,
+    )
     return c.json({
       technicians: technicians.map(presentTech),
       services: services.map(presentService),
@@ -139,26 +153,27 @@ export function createApp(db: DatabaseSync) {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown }
     const name = readName(body.name)
     try {
-      const result = db.prepare(`INSERT INTO technicians (name) VALUES (?)`).run(name)
-      const row = getTech(Number(result.lastInsertRowid))
-      return c.json({ technician: presentTech(row) })
-    } catch {
-      throw new HttpError(400, "已经有这个技师")
+      const row = await db.get<{ id: number }>(`insert into technicians (name) values ($1) returning id`, [name])
+      return c.json({ technician: presentTech(await getTech(num(row?.id))) })
+    } catch (error) {
+      if (duplicate(error)) throw new HttpError(400, "已经有这个技师")
+      throw error
     }
   })
 
   app.patch("/api/technicians/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const current = getTech(id)
+    const current = await getTech(id)
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; active?: unknown }
     const name = body.name === undefined ? current.name : readName(body.name)
-    const active = body.active === undefined ? current.active : body.active ? 1 : 0
+    const active = body.active === undefined ? num(current.active) : body.active ? 1 : 0
     try {
-      db.prepare(`UPDATE technicians SET name = ?, active = ? WHERE id = ?`).run(name, active, id)
-    } catch {
-      throw new HttpError(400, "已经有这个技师")
+      await db.run(`update technicians set name = $1, active = $2 where id = $3`, [name, active, id])
+    } catch (error) {
+      if (duplicate(error)) throw new HttpError(400, "已经有这个技师")
+      throw error
     }
-    return c.json({ technician: presentTech(getTech(id)) })
+    return c.json({ technician: presentTech(await getTech(id)) })
   })
 
   app.post("/api/services", async (c) => {
@@ -166,29 +181,34 @@ export function createApp(db: DatabaseSync) {
     const name = readName(body.name, 40)
     const price = yuanToCents(body.price ?? 0)
     try {
-      const result = db.prepare(`INSERT INTO services (name, price_cents) VALUES (?, ?)`).run(name, price)
-      return c.json({ service: presentService(getService(Number(result.lastInsertRowid))) })
-    } catch {
-      throw new HttpError(400, "已经有这个项目")
+      const row = await db.get<{ id: number }>(`insert into services (name, price_cents) values ($1, $2) returning id`, [
+        name,
+        price,
+      ])
+      return c.json({ service: presentService(await getService(num(row?.id))) })
+    } catch (error) {
+      if (duplicate(error)) throw new HttpError(400, "已经有这个项目")
+      throw error
     }
   })
 
   app.patch("/api/services/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const current = getService(id)
+    const current = await getService(id)
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; price?: unknown; active?: unknown }
     const name = body.name === undefined ? current.name : readName(body.name, 40)
-    const price = body.price === undefined ? current.price_cents : yuanToCents(body.price)
-    const active = body.active === undefined ? current.active : body.active ? 1 : 0
+    const price = body.price === undefined ? num(current.price_cents) : yuanToCents(body.price)
+    const active = body.active === undefined ? num(current.active) : body.active ? 1 : 0
     try {
-      db.prepare(`UPDATE services SET name = ?, price_cents = ?, active = ? WHERE id = ?`).run(name, price, active, id)
-    } catch {
-      throw new HttpError(400, "已经有这个项目")
+      await db.run(`update services set name = $1, price_cents = $2, active = $3 where id = $4`, [name, price, active, id])
+    } catch (error) {
+      if (duplicate(error)) throw new HttpError(400, "已经有这个项目")
+      throw error
     }
-    return c.json({ service: presentService(getService(id)) })
+    return c.json({ service: presentService(await getService(id)) })
   })
 
-  function readClock(
+  async function readClock(
     body: {
       occurredOn?: unknown
       technicianId?: unknown
@@ -200,17 +220,17 @@ export function createApp(db: DatabaseSync) {
     allowInactive = false,
   ) {
     const occurredOn = dayOf(body.occurredOn, "")
-    const tech = getTech(Number(body.technicianId))
-    const service = getService(Number(body.serviceId))
-    if (!allowInactive && !tech.active) throw new HttpError(400, "这个技师已停用")
-    if (!allowInactive && !service.active) throw new HttpError(400, "这个项目已停用")
+    const tech = await getTech(Number(body.technicianId))
+    const service = await getService(Number(body.serviceId))
+    if (!allowInactive && num(tech.active) !== 1) throw new HttpError(400, "这个技师已停用")
+    if (!allowInactive && num(service.active) !== 1) throw new HttpError(400, "这个项目已停用")
     const source = body.source === undefined || body.source === "" ? "meituan" : body.source
     if (!isSource(source)) throw new HttpError(400, "来源请选美团、抖音或小红书")
     return {
       occurredOn,
-      technicianId: tech.id,
+      technicianId: num(tech.id),
       technicianName: tech.name,
-      serviceId: service.id,
+      serviceId: num(service.id),
       serviceName: service.name,
       amountCents: yuanToCents(body.amount),
       source,
@@ -218,25 +238,23 @@ export function createApp(db: DatabaseSync) {
     }
   }
 
-  app.get("/api/books", (c) => {
+  app.get("/api/books", async (c) => {
     const { from, to } = rangeOf(c.req.query("from"), c.req.query("to"))
-    const clocks = db
-      .prepare(
-        `SELECT id, occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note
-         FROM clocks WHERE occurred_on >= ? AND occurred_on <= ? ORDER BY occurred_on DESC, id DESC`,
-      )
-      .all(from, to) as ClockRow[]
-    const expenses = db
-      .prepare(
-        `SELECT id, occurred_on, category, amount_cents, note
-         FROM expenses WHERE occurred_on >= ? AND occurred_on <= ? ORDER BY occurred_on DESC, id DESC`,
-      )
-      .all(from, to) as ExpenseRow[]
+    const clocks = await db.all<ClockRow>(
+      `select id, occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note
+       from clocks where occurred_on >= $1 and occurred_on <= $2 order by occurred_on desc, id desc`,
+      [from, to],
+    )
+    const expenses = await db.all<ExpenseRow>(
+      `select id, occurred_on, category, amount_cents, note
+       from expenses where occurred_on >= $1 and occurred_on <= $2 order by occurred_on desc, id desc`,
+      [from, to],
+    )
     const presentedClocks = clocks.map(presentClock)
     const incomeCents = presentedClocks.reduce((sum, row) => sum + row.incomeCents, 0)
     const technicianCents = presentedClocks.reduce((sum, row) => sum + row.technicianCents, 0)
     const feeCents = presentedClocks.reduce((sum, row) => sum + row.amountCents, 0)
-    const expenseCents = expenses.reduce((sum, row) => sum + row.amount_cents, 0)
+    const expenseCents = expenses.reduce((sum, row) => sum + num(row.amount_cents), 0)
 
     const dayMap = new Map<string, { incomeCents: number; expenseCents: number }>()
     for (const row of presentedClocks) {
@@ -246,7 +264,7 @@ export function createApp(db: DatabaseSync) {
     }
     for (const row of expenses) {
       const bucket = dayMap.get(row.occurred_on) ?? { incomeCents: 0, expenseCents: 0 }
-      bucket.expenseCents += row.amount_cents
+      bucket.expenseCents += num(row.amount_cents)
       dayMap.set(row.occurred_on, bucket)
     }
     const days = [...dayMap.entries()]
@@ -279,7 +297,7 @@ export function createApp(db: DatabaseSync) {
       .sort((a, b) => b.technicianCents - a.technicianCents || b.feeCents - a.feeCents)
 
     const categoryMap = new Map<string, number>()
-    for (const row of expenses) categoryMap.set(row.category, (categoryMap.get(row.category) ?? 0) + row.amount_cents)
+    for (const row of expenses) categoryMap.set(row.category, (categoryMap.get(row.category) ?? 0) + num(row.amount_cents))
     const byCategory = [...categoryMap.entries()]
       .map(([category, amountCents]) => ({ category, amountCents }))
       .sort((a, b) => b.amountCents - a.amountCents)
@@ -316,14 +334,12 @@ export function createApp(db: DatabaseSync) {
 
   app.post("/api/clocks", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Parameters<typeof readClock>[0]
-    const clock = readClock(body)
-    const result = db
-      .prepare(
-        `INSERT INTO clocks
-          (occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const clock = await readClock(body)
+    const inserted = await db.get<{ id: number }>(
+      `insert into clocks
+        (occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+      [
         clock.occurredOn,
         clock.technicianId,
         clock.technicianName,
@@ -333,41 +349,45 @@ export function createApp(db: DatabaseSync) {
         clock.source,
         clock.note,
         new Date().toISOString(),
-      )
-    const row = db.prepare(`SELECT * FROM clocks WHERE id = ?`).get(Number(result.lastInsertRowid)) as ClockRow
+      ],
+    )
+    const row = await db.get<ClockRow>(`select * from clocks where id = $1`, [num(inserted?.id)])
+    if (!row) throw new HttpError(500, "记账服务出错了")
     return c.json({ clock: presentClock(row) })
   })
 
   app.patch("/api/clocks/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const existing = db.prepare(`SELECT id FROM clocks WHERE id = ?`).get(id)
+    const existing = await db.get(`select id from clocks where id = $1`, [id])
     if (!existing) throw new HttpError(404, "没有这笔上钟")
     const body = (await c.req.json().catch(() => ({}))) as Parameters<typeof readClock>[0]
-    const clock = readClock(body, true)
-    db.prepare(
-      `UPDATE clocks
-       SET occurred_on = ?, technician_id = ?, technician_name = ?, service_id = ?, service_name = ?,
-           amount_cents = ?, source = ?, note = ?
-       WHERE id = ?`,
-    ).run(
-      clock.occurredOn,
-      clock.technicianId,
-      clock.technicianName,
-      clock.serviceId,
-      clock.serviceName,
-      clock.amountCents,
-      clock.source,
-      clock.note,
-      id,
+    const clock = await readClock(body, true)
+    await db.run(
+      `update clocks
+       set occurred_on = $1, technician_id = $2, technician_name = $3, service_id = $4, service_name = $5,
+           amount_cents = $6, source = $7, note = $8
+       where id = $9`,
+      [
+        clock.occurredOn,
+        clock.technicianId,
+        clock.technicianName,
+        clock.serviceId,
+        clock.serviceName,
+        clock.amountCents,
+        clock.source,
+        clock.note,
+        id,
+      ],
     )
-    const row = db.prepare(`SELECT * FROM clocks WHERE id = ?`).get(id) as ClockRow
+    const row = await db.get<ClockRow>(`select * from clocks where id = $1`, [id])
+    if (!row) throw new HttpError(404, "没有这笔上钟")
     return c.json({ clock: presentClock(row) })
   })
 
-  app.delete("/api/clocks/:id", (c) => {
+  app.delete("/api/clocks/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const result = db.prepare(`DELETE FROM clocks WHERE id = ?`).run(id)
-    if (Number(result.changes) === 0) throw new HttpError(404, "没有这笔上钟")
+    const result = await db.run(`delete from clocks where id = $1`, [id])
+    if (result.changes === 0) throw new HttpError(404, "没有这笔上钟")
     return c.json({ ok: true })
   })
 
@@ -383,18 +403,18 @@ export function createApp(db: DatabaseSync) {
     const amountCents = yuanToCents(body.amount)
     if (amountCents === 0) throw new HttpError(400, "支出金额要大于 0")
     const note = String(body.note ?? "").trim().slice(0, 40)
-    const result = db
-      .prepare(
-        `INSERT INTO expenses (occurred_on, category, amount_cents, note, created_at) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(occurredOn, body.category, amountCents, note, new Date().toISOString())
-    const row = db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(Number(result.lastInsertRowid)) as ExpenseRow
+    const inserted = await db.get<{ id: number }>(
+      `insert into expenses (occurred_on, category, amount_cents, note, created_at) values ($1, $2, $3, $4, $5) returning id`,
+      [occurredOn, body.category, amountCents, note, new Date().toISOString()],
+    )
+    const row = await db.get<ExpenseRow>(`select * from expenses where id = $1`, [num(inserted?.id)])
+    if (!row) throw new HttpError(500, "记账服务出错了")
     return c.json({ expense: presentExpense(row) })
   })
 
   app.patch("/api/expenses/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const existing = db.prepare(`SELECT id FROM expenses WHERE id = ?`).get(id)
+    const existing = await db.get(`select id from expenses where id = $1`, [id])
     if (!existing) throw new HttpError(404, "没有这笔支出")
     const body = (await c.req.json().catch(() => ({}))) as {
       occurredOn?: unknown
@@ -407,21 +427,22 @@ export function createApp(db: DatabaseSync) {
     const amountCents = yuanToCents(body.amount)
     if (amountCents === 0) throw new HttpError(400, "支出金额要大于 0")
     const note = String(body.note ?? "").trim().slice(0, 40)
-    db.prepare(`UPDATE expenses SET occurred_on = ?, category = ?, amount_cents = ?, note = ? WHERE id = ?`).run(
+    await db.run(`update expenses set occurred_on = $1, category = $2, amount_cents = $3, note = $4 where id = $5`, [
       occurredOn,
       body.category,
       amountCents,
       note,
       id,
-    )
-    const row = db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(id) as ExpenseRow
+    ])
+    const row = await db.get<ExpenseRow>(`select * from expenses where id = $1`, [id])
+    if (!row) throw new HttpError(404, "没有这笔支出")
     return c.json({ expense: presentExpense(row) })
   })
 
-  app.delete("/api/expenses/:id", (c) => {
+  app.delete("/api/expenses/:id", async (c) => {
     const id = Number(c.req.param("id"))
-    const result = db.prepare(`DELETE FROM expenses WHERE id = ?`).run(id)
-    if (Number(result.changes) === 0) throw new HttpError(404, "没有这笔支出")
+    const result = await db.run(`delete from expenses where id = $1`, [id])
+    if (result.changes === 0) throw new HttpError(404, "没有这笔支出")
     return c.json({ ok: true })
   })
 

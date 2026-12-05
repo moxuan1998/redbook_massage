@@ -7,3 +7,6 @@ dist
 *.db-shm
 .DS_Store
 server/data/*.db
+server/data/pglite
+.next
+next-env.d.ts

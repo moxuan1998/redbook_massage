@@ -1,4 +1,4 @@
-import { HttpError } from "./errors.js"
+import { HttpError } from "./errors"
 
 export const EXPENSE_CATEGORIES = ["brush", "rent", "utilities", "supplies", "other"] as const
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
