@@ -64,7 +64,7 @@ h1, h2, p { margin: 0; }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -86,6 +86,17 @@ h1, h2, p { margin: 0; }
 .primary:disabled { opacity: 0.45; }
 .ghost { background: transparent; }
 .formula { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 12px 0; }
+.sheet-split { margin: 0 0 8px; }
+.service-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.service-actions {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.service-actions .field { margin: 0; }
+.service-actions .primary { width: auto; margin-top: 0; padding: 10px 12px; }
 .error { background: #f8e8e4; color: var(--danger); padding: 10px 12px; border-radius: 12px; margin: 8px 0; }
 
 .card {
@@ -161,7 +172,7 @@ h1, h2, p { margin: 0; }
   transform: translateX(-50%);
   width: min(440px, 100%);
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 4px;
   padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
   background: rgba(255, 253, 248, 0.94);

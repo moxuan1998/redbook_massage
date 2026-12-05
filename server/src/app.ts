@@ -3,7 +3,7 @@ import { Hono } from "hono"
 import { cors } from "hono/cors"
 
 import { HttpError } from "./errors.js"
-import { EXPENSE_CATEGORIES, isExpenseCategory, isSource, yuanToCents, type ExpenseCategory, type Source } from "./money.js"
+import { EXPENSE_CATEGORIES, isExpenseCategory, isSource, splitFee, yuanToCents, type ExpenseCategory, type Source } from "./money.js"
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -69,6 +69,7 @@ export function createApp(db: DatabaseSync) {
   }
 
   function presentClock(row: ClockRow) {
+    const split = splitFee(row.amount_cents)
     return {
       id: row.id,
       occurredOn: row.occurred_on,
@@ -77,6 +78,8 @@ export function createApp(db: DatabaseSync) {
       serviceId: row.service_id,
       serviceName: row.service_name,
       amountCents: row.amount_cents,
+      incomeCents: split.incomeCents,
+      technicianCents: split.technicianCents,
       source: row.source,
       note: row.note,
     }
@@ -229,14 +232,17 @@ export function createApp(db: DatabaseSync) {
          FROM expenses WHERE occurred_on >= ? AND occurred_on <= ? ORDER BY occurred_on DESC, id DESC`,
       )
       .all(from, to) as ExpenseRow[]
-    const incomeCents = clocks.reduce((sum, row) => sum + row.amount_cents, 0)
+    const presentedClocks = clocks.map(presentClock)
+    const incomeCents = presentedClocks.reduce((sum, row) => sum + row.incomeCents, 0)
+    const technicianCents = presentedClocks.reduce((sum, row) => sum + row.technicianCents, 0)
+    const feeCents = presentedClocks.reduce((sum, row) => sum + row.amountCents, 0)
     const expenseCents = expenses.reduce((sum, row) => sum + row.amount_cents, 0)
 
     const dayMap = new Map<string, { incomeCents: number; expenseCents: number }>()
-    for (const row of clocks) {
-      const bucket = dayMap.get(row.occurred_on) ?? { incomeCents: 0, expenseCents: 0 }
-      bucket.incomeCents += row.amount_cents
-      dayMap.set(row.occurred_on, bucket)
+    for (const row of presentedClocks) {
+      const bucket = dayMap.get(row.occurredOn) ?? { incomeCents: 0, expenseCents: 0 }
+      bucket.incomeCents += row.incomeCents
+      dayMap.set(row.occurredOn, bucket)
     }
     for (const row of expenses) {
       const bucket = dayMap.get(row.occurred_on) ?? { incomeCents: 0, expenseCents: 0 }
@@ -259,16 +265,18 @@ export function createApp(db: DatabaseSync) {
       .sort((a, b) => (a[0] < b[0] ? 1 : -1))
       .map(([month, bucket]) => ({ month, ...bucket, balanceCents: bucket.incomeCents - bucket.expenseCents }))
 
-    const techMap = new Map<string, { count: number; incomeCents: number }>()
-    for (const row of clocks) {
-      const bucket = techMap.get(row.technician_name) ?? { count: 0, incomeCents: 0 }
+    const techMap = new Map<string, { count: number; feeCents: number; technicianCents: number; incomeCents: number }>()
+    for (const row of presentedClocks) {
+      const bucket = techMap.get(row.technicianName) ?? { count: 0, feeCents: 0, technicianCents: 0, incomeCents: 0 }
       bucket.count += 1
-      bucket.incomeCents += row.amount_cents
-      techMap.set(row.technician_name, bucket)
+      bucket.feeCents += row.amountCents
+      bucket.technicianCents += row.technicianCents
+      bucket.incomeCents += row.incomeCents
+      techMap.set(row.technicianName, bucket)
     }
     const byTechnician = [...techMap.entries()]
       .map(([name, bucket]) => ({ name, ...bucket }))
-      .sort((a, b) => b.incomeCents - a.incomeCents)
+      .sort((a, b) => b.technicianCents - a.technicianCents || b.feeCents - a.feeCents)
 
     const categoryMap = new Map<string, number>()
     for (const row of expenses) categoryMap.set(row.category, (categoryMap.get(row.category) ?? 0) + row.amount_cents)
@@ -278,10 +286,10 @@ export function createApp(db: DatabaseSync) {
 
     const sourceOrder = ["meituan", "douyin", "xiaohongshu"]
     const sourceMap = new Map<string, { count: number; incomeCents: number }>()
-    for (const row of clocks) {
+    for (const row of presentedClocks) {
       const bucket = sourceMap.get(row.source) ?? { count: 0, incomeCents: 0 }
       bucket.count += 1
-      bucket.incomeCents += row.amount_cents
+      bucket.incomeCents += row.incomeCents
       sourceMap.set(row.source, bucket)
     }
     const bySource = sourceOrder
@@ -291,7 +299,9 @@ export function createApp(db: DatabaseSync) {
     return c.json({
       from,
       to,
+      feeCents,
       incomeCents,
+      technicianCents,
       expenseCents,
       balanceCents: incomeCents - expenseCents,
       days,
@@ -299,7 +309,7 @@ export function createApp(db: DatabaseSync) {
       byTechnician,
       byCategory,
       bySource,
-      clocks: clocks.map(presentClock),
+      clocks: presentedClocks,
       expenses: expenses.map(presentExpense),
     })
   })

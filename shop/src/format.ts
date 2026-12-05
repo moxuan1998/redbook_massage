@@ -12,6 +12,24 @@ export const CATEGORY: Record<string, string> = {
   other: "其他",
 }
 
+export function splitFee(cents: number): { technicianCents: number; incomeCents: number } {
+  const technicianCents = Math.floor(cents / 2)
+  return { technicianCents, incomeCents: cents - technicianCents }
+}
+
+export function centsFromYuanInput(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null
+  const [whole, frac = ""] = trimmed.split(".")
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0"))
+}
+
+export function yuanInput(cents: number): string {
+  const whole = Math.floor(Math.abs(cents) / 100)
+  const frac = Math.abs(cents) % 100
+  return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, "0")}`
+}
+
 export function yuan(cents: number): string {
   const sign = cents < 0 ? "-" : ""
   const abs = Math.abs(cents)

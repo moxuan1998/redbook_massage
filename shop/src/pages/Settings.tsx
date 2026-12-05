@@ -1,8 +1,60 @@
 import { useEffect, useState } from "react"
 
 import { api } from "../api"
-import { yuan } from "../format"
+import { yuanInput } from "../format"
 import type { Service, Technician } from "../types"
+
+function ServicePrice({
+  item,
+  onDone,
+  onError,
+}: {
+  item: Service
+  onDone: () => void
+  onError: (message: string) => void
+}) {
+  const [price, setPrice] = useState(yuanInput(item.priceCents))
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    setPrice(yuanInput(item.priceCents))
+  }, [item.priceCents])
+
+  function savePrice() {
+    setPending(true)
+    api(`/api/services/${item.id}`, { method: "PATCH", body: { price } })
+      .then(() => {
+        setPending(false)
+        onDone()
+      })
+      .catch((err: Error) => {
+        setPending(false)
+        onError(err.message)
+      })
+  }
+
+  return (
+    <div className="service-row">
+      <span className={item.active ? "" : "muted-name"}>{item.name}</span>
+      <div className="service-actions">
+        <input className="field" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
+        <button className="primary" disabled={pending || price.trim() === ""} onClick={savePrice}>
+          保存
+        </button>
+        <button
+          className="textish"
+          onClick={() => {
+            api(`/api/services/${item.id}`, { method: "PATCH", body: { active: !item.active } })
+              .then(onDone)
+              .catch((err: Error) => onError(err.message))
+          }}
+        >
+          {item.active ? "停用" : "恢复"}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export function SettingsPage() {
   const [technicians, setTechnicians] = useState<Technician[]>([])
@@ -73,24 +125,9 @@ export function SettingsPage() {
 
       <section className="card">
         <h2>项目</h2>
-        <p className="formula">按价格从高到低。参考价是记账时的默认收入，每一笔仍可以改成实际到手。</p>
+        <p className="formula">按价格从高到低。参考价是记账时带出的费用。改价不影响已经记下的账。</p>
         {services.map((item) => (
-          <div className="row" key={item.id}>
-            <span className={item.active ? "" : "muted-name"}>
-              {item.name}
-              <small>{yuan(item.priceCents)}</small>
-            </span>
-            <button
-              className="textish"
-              onClick={() => {
-                api(`/api/services/${item.id}`, { method: "PATCH", body: { active: !item.active } })
-                  .then(load)
-                  .catch((err: Error) => setError(err.message))
-              }}
-            >
-              {item.active ? "停用" : "恢复"}
-            </button>
-          </div>
+          <ServicePrice key={item.id} item={item} onDone={load} onError={(message) => setError(message)} />
         ))}
         <div className="add-row">
           <input className="field" value={serviceName} placeholder="项目名" onChange={(event) => setServiceName(event.target.value)} />

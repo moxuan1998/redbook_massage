@@ -2,6 +2,7 @@ import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom"
 
 import { BookPage } from "./pages/Book"
 import { SettingsPage } from "./pages/Settings"
+import { StaffPage } from "./pages/Staff"
 
 function Tabs() {
   return (
@@ -9,8 +10,11 @@ function Tabs() {
       <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
         账本
       </NavLink>
+      <NavLink to="/staff" className={({ isActive }) => (isActive ? "active" : "")}>
+        技师
+      </NavLink>
       <NavLink to="/settings" className={({ isActive }) => (isActive ? "active" : "")}>
-        技师和项目
+        设置
       </NavLink>
     </nav>
   )
@@ -23,6 +27,7 @@ export function App() {
         <div className="screen">
           <Routes>
             <Route path="/" element={<BookPage />} />
+            <Route path="/staff" element={<StaffPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Routes>
           <Tabs />

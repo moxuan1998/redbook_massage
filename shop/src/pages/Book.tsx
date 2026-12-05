@@ -9,9 +9,11 @@ import {
   monthEnd,
   monthLabel,
   monthStart,
+  centsFromYuanInput,
   periodLabel,
   shanghaiToday,
   shiftMonth,
+  splitFee,
   weekEnd,
   weekStart,
   yuan,
@@ -112,6 +114,10 @@ export function BookPage() {
           <strong>{books ? yuan(books.incomeCents) : "—"}</strong>
         </div>
         <div>
+          <span>技师</span>
+          <strong>{books ? yuan(books.technicianCents) : "—"}</strong>
+        </div>
+        <div>
           <span>支出</span>
           <strong>{books ? yuan(books.expenseCents) : "—"}</strong>
         </div>
@@ -128,7 +134,7 @@ export function BookPage() {
           记支出
         </button>
       </div>
-      <p className="formula">收入是这笔真正到手的钱。团购填店铺到手价。结余 = 收入 − 支出。</p>
+      <p className="formula">费用一半给技师，不算收入。收入是剩下的一半。结余 = 收入 − 支出。</p>
 
       {books && books.bySource.length > 0 && (
         <section className="card">
@@ -141,51 +147,6 @@ export function BookPage() {
               </span>
               <strong>{yuan(row.incomeCents)}</strong>
             </div>
-          ))}
-        </section>
-      )}
-
-      {period === "day" && books && books.byTechnician.length > 0 && (
-        <section className="card">
-          <h2>技师</h2>
-          {books.byTechnician.map((row) => (
-            <div className="row" key={row.name}>
-              <span>
-                {row.name}
-                <small>{row.count} 钟</small>
-              </span>
-              <strong>{yuan(row.incomeCents)}</strong>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {period !== "day" && books && (
-        <section>
-          <h2 className="section-title">技师上钟</h2>
-          {books.byTechnician.length === 0 && <div className="card empty">这段时间还没有上钟</div>}
-          {books.byTechnician.map((tech) => (
-            <article className="card" key={tech.name}>
-              <div className="line-top">
-                <strong>{tech.name}</strong>
-                <span>{yuan(tech.incomeCents)}</span>
-              </div>
-              <div className="sub">{tech.count} 钟</div>
-              {books.clocks
-                .filter((clock) => clock.technicianName === tech.name)
-                .map((clock) => (
-                  <button key={clock.id} className="clock-line" onClick={() => setEditingClock(clock)}>
-                    <span>
-                      {dayLabel(clock.occurredOn)} · {clock.serviceName}
-                      <small>
-                        {SOURCE[clock.source] || clock.source}
-                        {clock.note ? ` · ${clock.note}` : ""}
-                      </small>
-                    </span>
-                    <strong>{yuan(clock.amountCents)}</strong>
-                  </button>
-                ))}
-            </article>
           ))}
         </section>
       )}
@@ -262,10 +223,10 @@ export function BookPage() {
                 <strong>
                   {row.technicianName} · {row.serviceName}
                 </strong>
-                <span>{yuan(row.amountCents)}</span>
+                <span>收入 {yuan(row.incomeCents)}</span>
               </div>
               <div className="sub">
-                {SOURCE[row.source] || row.source}
+                {SOURCE[row.source] || row.source} · 费用 {yuan(row.amountCents)} · 技师 {yuan(row.technicianCents)}
                 {row.note ? ` · ${row.note}` : ""}
               </div>
             </button>
@@ -331,6 +292,17 @@ export function BookPage() {
         />
       )}
     </>
+  )
+}
+
+function FeeSplit({ amount }: { amount: string }) {
+  const cents = centsFromYuanInput(amount)
+  if (cents === null) return null
+  const split = splitFee(cents)
+  return (
+    <p className="formula sheet-split">
+      技师 {yuan(split.technicianCents)} · 收入 {yuan(split.incomeCents)}
+    </p>
   )
 }
 
@@ -432,8 +404,9 @@ function ClockSheet({
           ))}
         </div>
         <div className="sheet-foot">
-          <span className="sheet-label">这笔收入</span>
-          <input className="field" inputMode="decimal" value={amount} placeholder="到手金额" onChange={(event) => setAmount(event.target.value)} />
+          <span className="sheet-label">这笔费用</span>
+          <input className="field" inputMode="decimal" value={amount} placeholder="费用金额" onChange={(event) => setAmount(event.target.value)} />
+          <FeeSplit amount={amount} />
           <input className="field" value={note} placeholder="备注，例如美团到手" onChange={(event) => setNote(event.target.value)} />
           <button className="primary" disabled={pending || !technicianId || !serviceId || !occurredOn || amount === ""} onClick={save}>
             保存

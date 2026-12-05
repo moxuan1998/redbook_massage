@@ -26,6 +26,11 @@ export function yuanToCents(input: unknown): number {
   return cents
 }
 
+export function splitFee(cents: number): { technicianCents: number; incomeCents: number } {
+  const technicianCents = Math.floor(cents / 2)
+  return { technicianCents, incomeCents: cents - technicianCents }
+}
+
 function assertCents(cents: number) {
   if (!Number.isInteger(cents) || cents < 0 || cents > 10_000_000) {
     throw new HttpError(400, "金额超出范围")

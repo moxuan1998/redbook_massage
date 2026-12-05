@@ -56,18 +56,21 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
     incomeCents: number
     expenseCents: number
     balanceCents: number
-    byTechnician: Array<{ name: string; count: number; incomeCents: number }>
+    technicianCents: number
+    byTechnician: Array<{ name: string; count: number; technicianCents: number; incomeCents: number }>
     byCategory: Array<{ category: string; amountCents: number }>
     bySource: Array<{ source: string; incomeCents: number }>
   }>(await app.request(`/api/books?from=${today}&to=${today}`))
-  assert.equal(books.incomeCents, 10000)
+  assert.equal(books.incomeCents, 5000)
+  assert.equal(books.technicianCents, 5000)
   assert.equal(books.expenseCents, 3000)
-  assert.equal(books.balanceCents, 7000)
+  assert.equal(books.balanceCents, 2000)
   assert.equal(books.byTechnician[0].name, "千千")
   assert.equal(books.byTechnician[0].count, 1)
+  assert.equal(books.byTechnician[0].technicianCents, 5000)
   assert.equal(books.byCategory[0].category, "brush")
   assert.equal(books.bySource[0].source, "meituan")
-  assert.equal(books.bySource[0].incomeCents, 10000)
+  assert.equal(books.bySource[0].incomeCents, 5000)
 
   const priced = await json<{ services: Array<{ name: string; priceCents: number; active: boolean }> }>(
     await app.request("/api/catalog"),
@@ -119,7 +122,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
     days: Array<{ day: string; incomeCents: number }>
     months: Array<{ month: string; incomeCents: number; expenseCents: number }>
   }>(await app.request(`/api/books?from=${from}&to=${to}`))
-  assert.equal(month.incomeCents, 39500)
+  assert.equal(month.incomeCents, 19750)
   assert.equal(month.expenseCents, 100000)
   assert.equal(month.days[0].day, today)
   assert.equal(month.months[0].month, today.slice(0, 7))
@@ -129,7 +132,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
   const year = await json<{ incomeCents: number; months: Array<{ month: string }> }>(
     await app.request(`/api/books?from=${yearFrom}&to=${yearTo}`),
   )
-  assert.equal(year.incomeCents, 39500)
+  assert.equal(year.incomeCents, 19750)
   assert.equal(year.months.length, 1)
 
   const patched = await app.request(`/api/clocks/${clockId}`, {
@@ -139,7 +142,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
   })
   assert.equal(patched.status, 200)
   const after = await json<{ incomeCents: number }>(await app.request(`/api/books?from=${today}&to=${today}`))
-  assert.equal(after.incomeCents, 8000)
+  assert.equal(after.incomeCents, 4000)
 
   const removed = await app.request(`/api/clocks/${clockId}`, { method: "DELETE" })
   assert.equal(removed.status, 200)
@@ -181,26 +184,37 @@ test("a week counts each technician's clocks and leaves out the days outside it"
 
   const week = await json<{
     incomeCents: number
-    byTechnician: Array<{ name: string; count: number; incomeCents: number }>
-    clocks: Array<{ technicianName: string; occurredOn: string; amountCents: number; serviceName: string }>
+    byTechnician: Array<{ name: string; count: number; feeCents: number; technicianCents: number }>
+    clocks: Array<{ technicianName: string; occurredOn: string; amountCents: number; technicianCents: number; serviceName: string }>
   }>(await app.request("/api/books?from=2026-11-30&to=2026-12-06"))
-  assert.equal(week.incomeCents, 5200 + 10000 + 8000)
+  assert.equal(week.incomeCents, (5200 + 10000 + 8000) / 2)
   const qianTotal = week.byTechnician.find((row) => row.name === "千千")
   const wanTotal = week.byTechnician.find((row) => row.name === "婉婉")
   assert.equal(qianTotal?.count, 2)
-  assert.equal(qianTotal?.incomeCents, 15200)
+  assert.equal(qianTotal?.feeCents, 15200)
+  assert.equal(qianTotal?.technicianCents, 7600)
   assert.equal(wanTotal?.count, 1)
-  assert.equal(wanTotal?.incomeCents, 8000)
+  assert.equal(wanTotal?.technicianCents, 4000)
   assert.deepEqual(
     week.clocks.filter((clock) => clock.technicianName === "千千").map((clock) => clock.occurredOn),
     ["2026-12-06", "2026-11-30"],
   )
   assert.equal(week.clocks.some((clock) => clock.occurredOn === "2026-11-29"), false)
 
-  const year = await json<{ byTechnician: Array<{ name: string; incomeCents: number }> }>(
+  const year = await json<{ byTechnician: Array<{ name: string; technicianCents: number }> }>(
     await app.request("/api/books?from=2026-01-01&to=2026-12-31"),
   )
-  assert.equal(year.byTechnician.find((row) => row.name === "千千")?.incomeCents, 15200 + 20000)
+  assert.equal(year.byTechnician.find((row) => row.name === "千千")?.technicianCents, (15200 + 20000) / 2)
+
+  const odd = await app.request("/api/clocks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ occurredOn: "2026-12-06", technicianId: wan.id, serviceId: item.id, amount: 10.01 }),
+  })
+  const oddClock = (await json<{ clock: { technicianCents: number; incomeCents: number; amountCents: number } }>(odd)).clock
+  assert.equal(oddClock.amountCents, 1001)
+  assert.equal(oddClock.technicianCents, 500)
+  assert.equal(oddClock.incomeCents, 501)
 })
 
 test("catalog names can be added and turned off, and a bad amount is refused", async () => {
@@ -240,6 +254,15 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
   })
   assert.equal(badSource.status, 400)
   assert.equal(((await badSource.json()) as { error: string }).error, "来源请选美团、抖音或小红书")
+  const repriced = await app.request(`/api/services/${foot.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ price: 60 }),
+  })
+  assert.equal(repriced.status, 200)
+  const saved = (await json<{ service: { priceCents: number; name: string } }>(repriced)).service
+  assert.equal(saved.name, "组合套餐")
+  assert.equal(saved.priceCents, 6000)
   const bad = await app.request("/api/expenses", {
     method: "POST",
     headers: { "content-type": "application/json" },
