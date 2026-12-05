@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
@@ -13,16 +12,6 @@ type QueryResult = { rows: Record<string, unknown>[]; changes: number }
 type Session = {
   query(sql: string, params: unknown[]): Promise<QueryResult>
   exec(sql: string): Promise<void>
-}
-
-const space = new AsyncLocalStorage<"public" | "preview">()
-
-export function runInSpace<T>(stage: string, fn: () => Promise<T>): Promise<T> {
-  return space.run(stage === "preview" ? "preview" : "public", fn)
-}
-
-function schemaName() {
-  return space.getStore() ?? "public"
 }
 
 function statements(sql: string) {
@@ -45,8 +34,8 @@ function normalize(row: Record<string, unknown>) {
   return out
 }
 
-function wrap(open: (schema: "public" | "preview") => Session): Db {
-  const session = () => open(schemaName())
+function wrap(open: (schema: "public") => Session): Db {
+  const session = () => open("public")
   return {
     async all<T>(sql: string, params: unknown[] = []) {
       const result = await session().query(sql, params)
@@ -71,7 +60,7 @@ type PgClient = {
   release: () => void
 }
 
-function pgSession(connect: () => Promise<PgClient>): (schema: "public" | "preview") => Session {
+function pgSession(connect: () => Promise<PgClient>): (schema: "public") => Session {
   return (schema) => ({
     async query(sql, params) {
       const client = await connect()
@@ -111,7 +100,7 @@ type Pglite = {
   transaction: <T>(fn: (tx: Pglite) => Promise<T>) => Promise<T>
 }
 
-function pgliteSession(client: Pglite): (schema: "public" | "preview") => Session {
+function pgliteSession(client: Pglite): (schema: "public") => Session {
   let chain = Promise.resolve()
   const serial = <T>(fn: () => Promise<T>) => {
     const run = chain.then(fn, fn)
@@ -275,7 +264,6 @@ export async function openMemory(): Promise<Db> {
 }
 
 let opening: Promise<Db> | undefined
-let previewReady: Promise<void> | undefined
 
 export function getDb(): Promise<Db> {
   opening ??= openAppDb().catch((error: unknown) => {
@@ -292,27 +280,9 @@ async function openAppDb(): Promise<Db> {
     const pool = new pg.Pool({ connectionString: url, max: 5 })
     const connect = () => pool.connect() as Promise<PgClient>
     const db = wrap(pgSession(connect))
-    const base = wrap(pgSession(connect))
-    await runInSpace("production", async () => {
-      await applySchema(base)
-      await seed(base)
-    })
-    previewReady ??= runInSpace("preview", async () => {
-      const client = await connect()
-      try {
-        await client.query("create schema if not exists preview")
-      } finally {
-        client.release()
-      }
-      await applySchema(db)
-      await seed(db)
-    }).catch((error: unknown) => {
-      previewReady = undefined
-      throw error
-    })
-    const ready = db
-    const guarded = guardPreview(ready)
-    return guarded
+    await applySchema(db)
+    await seed(db)
+    return db
   }
 
   const { PGlite } = await import("@electric-sql/pglite")
@@ -322,28 +292,4 @@ async function openAppDb(): Promise<Db> {
   await importSqlite(db)
   await seed(db)
   return db
-}
-
-function guardPreview(db: Db): Db {
-  const wait = async () => {
-    if (schemaName() === "preview" && previewReady) await previewReady
-  }
-  return {
-    async all(sql, params) {
-      await wait()
-      return db.all(sql, params)
-    },
-    async get(sql, params) {
-      await wait()
-      return db.get(sql, params)
-    },
-    async run(sql, params) {
-      await wait()
-      return db.run(sql, params)
-    },
-    async exec(sql) {
-      await wait()
-      return db.exec(sql)
-    },
-  }
 }
