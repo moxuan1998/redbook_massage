@@ -1,0 +1,29 @@
+<view class="pad">
+  <view class="row">
+    <view>
+      <view class="muted">店内</view>
+      <view class="h1">房间</view>
+    </view>
+    <view style="text-align:right">
+      <view class="muted">今日实收</view>
+      <view style="font-size:40rpx;font-weight:650">{{received}}</view>
+    </view>
+  </view>
+  <view class="muted" style="margin:16rpx 0 20rpx;">{{busy}} 间在钟 · 点空房上钟</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="grid">
+    <view
+      wx:for="{{rooms}}"
+      wx:key="id"
+      class="room {{item.order ? 'busy' : ''}}"
+      data-id="{{item.id}}"
+      data-order="{{item.orderId}}"
+      bindtap="openRoom"
+    >
+      <view class="no">{{item.name}}</view>
+      <view style="margin-top:28rpx;">{{item.summary}}</view>
+      <view class="muted" style="color:inherit;opacity:.8">{{item.sub}}</view>
+    </view>
+  </view>
+</view>
+<tab-bar current="/pages/rooms/rooms" />

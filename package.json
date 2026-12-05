@@ -1,0 +1,13 @@
+{
+  "name": "massage-books",
+  "private": true,
+  "workspaces": ["server", "shop", "admin"],
+  "scripts": {
+    "dev": "concurrently -n server,shop,admin -c green,cyan,magenta \"npm run dev -w server\" \"npm run dev -w shop\" \"npm run dev -w admin\"",
+    "test": "npm run test -w server",
+    "start": "npm run start -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

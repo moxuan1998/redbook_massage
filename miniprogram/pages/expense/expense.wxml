@@ -1,0 +1,11 @@
+<view class="pad">
+  <view class="h1">开支</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <input class="field" type="digit" placeholder="金额" value="{{amount}}" bindinput="onAmount" />
+  <button class="chip {{category === item.key ? 'on' : ''}}" wx:for="{{categories}}" wx:key="key" data-key="{{item.key}}" bindtap="pickCategory">{{item.label}}</button>
+  <button class="chip {{method === item.key ? 'on' : ''}}" wx:for="{{methods}}" wx:key="key" data-key="{{item.key}}" bindtap="pickMethod">{{item.label}}</button>
+  <input class="field" placeholder="备注" value="{{note}}" bindinput="onNote" />
+  <button class="primary" bindtap="save">记下这笔</button>
+  <view class="card" wx:for="{{rows}}" wx:key="id">{{item.label}} {{item.amount}} {{item.note}}</view>
+</view>
+<tab-bar current="/pages/expense/expense" />

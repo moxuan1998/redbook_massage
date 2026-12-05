@@ -1,0 +1,19 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/rooms/rooms",
+    "pages/open/open",
+    "pages/order/order",
+    "pages/today/today",
+    "pages/expense/expense",
+    "pages/mine/mine"
+  ],
+  "window": {
+    "navigationBarTitleText": "林间按摩",
+    "navigationBarBackgroundColor": "#1c1915",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f3efe6"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

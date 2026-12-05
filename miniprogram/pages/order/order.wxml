@@ -1,0 +1,23 @@
+<view class="pad">
+  <view class="row">
+    <view class="h1">{{order.roomName}}</view>
+    <view>{{order.money}}</view>
+  </view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="card" wx:for="{{order.lines}}" wx:key="id">
+    <view class="row">
+      <view>{{item.name}} · {{item.clock}}</view>
+      <view>{{item.price}}</view>
+    </view>
+    <view class="muted">{{item.technicianName}} · 提成 {{item.commission}}</view>
+  </view>
+  <block wx:if="{{order.status === 'open'}}">
+    <button class="primary" bindtap="addExtra">加钟</button>
+    <view class="muted" style="margin-top:24rpx">实收，团购填到手价</view>
+    <input class="field" type="digit" value="{{received}}" bindinput="onReceived" />
+    <button class="chip {{method === item.key ? 'on' : ''}}" wx:for="{{methods}}" wx:key="key" data-key="{{item.key}}" bindtap="pickMethod">{{item.label}}</button>
+    <input class="field" placeholder="备注" value="{{note}}" bindinput="onNote" />
+    <button class="primary" bindtap="checkout">确认收款</button>
+    <button style="margin-top:16rpx;color:#9c3b32" bindtap="voidOrder">撤单</button>
+  </block>
+</view>

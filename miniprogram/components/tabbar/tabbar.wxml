@@ -1,0 +1,9 @@
+<view class="tab">
+  <view
+    wx:for="{{items}}"
+    wx:key="path"
+    class="tab-item {{current === item.path ? 'on' : ''}}"
+    data-path="{{item.path}}"
+    bindtap="go"
+  >{{item.label}}</view>
+</view>

@@ -1,0 +1,16 @@
+<view class="pad">
+  <view class="h1">上钟</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="muted">项目</view>
+  <button wx:for="{{services}}" wx:key="id" class="choice {{serviceId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="pickService">
+    {{item.name}} · {{item.price}}
+  </button>
+  <view class="muted">技师</view>
+  <button wx:for="{{techs}}" wx:key="id" class="chip {{technicianId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="pickTech">{{item.name}}</button>
+  <view class="muted">钟型</view>
+  <button class="chip {{clockType === 'queue' ? 'on' : ''}}" data-clock="queue" bindtap="pickClock">排钟</button>
+  <button class="chip {{clockType === 'point' ? 'on' : ''}}" data-clock="point" bindtap="pickClock">点钟</button>
+  <button class="chip {{clockType === 'extra' ? 'on' : ''}}" data-clock="extra" bindtap="pickClock">加钟</button>
+  <view class="muted" wx:if="{{preview}}">本钟提成 {{preview}}</view>
+  <button class="primary" bindtap="submit">开始上钟</button>
+</view>

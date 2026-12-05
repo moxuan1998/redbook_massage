@@ -1,0 +1,17 @@
+<view class="pad">
+  <view class="muted">店内记账</view>
+  <view class="h1">林间按摩</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <button
+    wx:for="{{staff}}"
+    wx:key="id"
+    class="person {{username === item.username ? 'on' : ''}}"
+    data-username="{{item.username}}"
+    bindtap="pick"
+  >{{item.name}} · {{item.roleLabel}}</button>
+  <view class="muted" style="text-align:center;margin:12rpx 0;">{{pin}}</view>
+  <view class="grid">
+    <button wx:for="{{keys}}" wx:key="*this" style="width:30%;margin-bottom:12rpx;" data-key="{{item}}" bindtap="press">{{item === 'c' ? '清空' : item === 'b' ? '删除' : item}}</button>
+  </view>
+  <view class="muted">演示口令：林姐 0000，小陈 1111，阿强 2222，阿美 3333，小周 4444，大海 5555。</view>
+</view>
