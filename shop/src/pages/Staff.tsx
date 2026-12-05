@@ -5,10 +5,10 @@ import { SOURCE, dayLabel, monthEnd, monthLabel, monthStart, periodLabel, shangh
 import { PeriodPager, type Period } from "../PeriodPager"
 import type { Books, Clock, Technician } from "../types"
 
-function groupClocks(clocks: Clock[], by: "day" | "month") {
+function groupByMonth(clocks: Clock[]) {
   const map = new Map<string, Clock[]>()
   for (const clock of clocks) {
-    const key = by === "day" ? clock.occurredOn : clock.occurredOn.slice(0, 7)
+    const key = clock.occurredOn.slice(0, 7)
     const list = map.get(key) ?? []
     list.push(clock)
     map.set(key, list)
@@ -24,13 +24,20 @@ function rangeOf(period: Period, day: string) {
   return { from: `${year}-01-01`, to: `${year}-12-31` }
 }
 
+function byTime(clocks: Clock[]) {
+  return [...clocks].sort((a, b) => {
+    if (a.occurredOn !== b.occurredOn) return a.occurredOn < b.occurredOn ? 1 : -1
+    return b.id - a.id
+  })
+}
+
 function ClockLine({ clock }: { clock: Clock }) {
   return (
     <div className="clock-line">
       <span>
         {clock.serviceName}
         <small>
-          {SOURCE[clock.source] || clock.source} · 费用 {yuan(clock.amountCents)}
+          {dayLabel(clock.occurredOn)} · 价格 {yuan(clock.amountCents)} · {SOURCE[clock.source] || clock.source}
           {clock.note ? ` · ${clock.note}` : ""}
         </small>
       </span>
@@ -42,38 +49,24 @@ function ClockLine({ clock }: { clock: Clock }) {
 function TechBuckets({
   period,
   clocks,
-  onOpenDay,
   onOpenMonth,
 }: {
   period: Period
   clocks: Clock[]
-  onOpenDay: (day: string) => void
   onOpenMonth: (month: string) => void
 }) {
-  if (period === "day") {
-    return (
-      <>
-        {clocks.map((clock) => (
-          <ClockLine key={clock.id} clock={clock} />
-        ))}
-      </>
-    )
-  }
   if (period === "year") {
     return (
       <>
         <div className="sub bucket-label">各月</div>
-        {groupClocks(clocks, "month").map(([month, rows]) => (
+        {groupByMonth(clocks).map(([month, rows]) => (
           <div className="bucket" key={month}>
-            <button
-              className="bucket-head"
-              onClick={() => onOpenMonth(month)}
-            >
+            <button className="bucket-head" onClick={() => onOpenMonth(month)}>
               <strong>{monthLabel(month)}</strong>
               <span>{yuan(rows.reduce((sum, clock) => sum + clock.technicianCents, 0))}</span>
             </button>
             <div className="sub">
-              {rows.length} 钟 · 费用 {yuan(rows.reduce((sum, clock) => sum + clock.amountCents, 0))}
+              {rows.length} 钟 · 价格 {yuan(rows.reduce((sum, clock) => sum + clock.amountCents, 0))}
             </div>
           </div>
         ))}
@@ -82,20 +75,8 @@ function TechBuckets({
   }
   return (
     <>
-      <div className="sub bucket-label">每天</div>
-      {groupClocks(clocks, "day").map(([date, rows]) => (
-        <div className="bucket" key={date}>
-          <button className="bucket-head" onClick={() => onOpenDay(date)}>
-            <strong>{dayLabel(date)}</strong>
-            <span>{yuan(rows.reduce((sum, clock) => sum + clock.technicianCents, 0))}</span>
-          </button>
-          <div className="sub">
-            {rows.length} 钟 · 费用 {yuan(rows.reduce((sum, clock) => sum + clock.amountCents, 0))}
-          </div>
-          {rows.map((clock) => (
-            <ClockLine key={clock.id} clock={clock} />
-          ))}
-        </div>
+      {byTime(clocks).map((clock) => (
+        <ClockLine key={clock.id} clock={clock} />
       ))}
     </>
   )
@@ -174,15 +155,11 @@ export function StaffPage() {
             <span>{yuan(tech.technicianCents)}</span>
           </div>
           <div className="sub">
-            {tech.count} 钟 · 费用 {yuan(tech.feeCents)}
+            {tech.count} 钟 · 价格 {yuan(tech.feeCents)}
           </div>
           <TechBuckets
             period={period}
             clocks={(books?.clocks ?? []).filter((clock) => clock.technicianName === tech.name)}
-            onOpenDay={(date) => {
-              setDay(date)
-              setPeriod("day")
-            }}
             onOpenMonth={(month) => {
               setDay(`${month}-01`)
               setPeriod("month")
