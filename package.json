@@ -3,9 +3,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 5173",
-    "build": "next build && node scripts/migrate.mjs",
-    "start": "next start --hostname 127.0.0.1 --port 5173",
-    "test": "tsx --test server/test/*.ts"
+    "build": "next build",
+    "start": "next start --hostname 0.0.0.0 --port ${PORT:-3000}",
+    "test": "tsx --test server/test/*.ts",
+    "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -23,5 +24,8 @@
     "@types/react-dom": "^19.1.5",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

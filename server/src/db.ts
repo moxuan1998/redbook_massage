@@ -231,7 +231,9 @@ const RETIRED_STAFF = ["阿强", "阿美", "小周", "大海", "小林"]
 export async function ensureMenu(db: Db) {
   for (const [name, price] of MENU) {
     const found = await db.get(`select id from services where name = $1`, [name])
-    if (!found) await db.run(`insert into services (name, price_cents) values ($1, $2)`, [name, price])
+    if (!found) {
+      await db.run(`insert into services (name, price_cents) values ($1, $2) on conflict (name) do nothing`, [name, price])
+    }
   }
   for (const name of RETIRED_SERVICES) {
     await db.run(`update clocks set service_id = null where service_id in (select id from services where name = $1)`, [name])
@@ -242,7 +244,7 @@ export async function ensureMenu(db: Db) {
 export async function ensureStaff(db: Db) {
   for (const name of STAFF) {
     const found = await db.get(`select id from technicians where name = $1`, [name])
-    if (!found) await db.run(`insert into technicians (name) values ($1)`, [name])
+    if (!found) await db.run(`insert into technicians (name) values ($1) on conflict (name) do nothing`, [name])
   }
   for (const name of RETIRED_STAFF) {
     await db.run(
@@ -283,6 +285,10 @@ async function openAppDb(): Promise<Db> {
     await applySchema(db)
     await seed(db)
     return db
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("DATABASE_URL is not set. Point it at a Postgres database, for example postgres://user:pass@host:5432/dbname")
   }
 
   const { PGlite } = await import("@electric-sql/pglite")

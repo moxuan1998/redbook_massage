@@ -10,3 +10,4 @@ server/data/*.db
 server/data/pglite
 .next
 next-env.d.ts
+.env

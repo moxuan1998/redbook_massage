@@ -1,0 +1,7 @@
+node_modules
+.next
+.git
+server/data
+*.db
+*.zip
+README.md
