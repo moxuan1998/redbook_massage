@@ -1,4 +1,27 @@
-import { addDays, dayLabel, shanghaiToday, shiftMonth, weekEnd, weekStart } from "./format"
+import { addDays, shanghaiToday, shiftMonth } from "./format"
+
+function isoWeek(day: string): string {
+  const [year, month, date] = day.split("-").map(Number)
+  const utc = new Date(Date.UTC(year, month - 1, date))
+  const weekday = utc.getUTCDay() || 7
+  utc.setUTCDate(utc.getUTCDate() + 4 - weekday)
+  const isoYear = utc.getUTCFullYear()
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1))
+  const week = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+  return `${isoYear}-W${String(week).padStart(2, "0")}`
+}
+
+function mondayOfIsoWeek(value: string): string {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value)
+  if (!match) return ""
+  const year = Number(match[1])
+  const week = Number(match[2])
+  const jan4 = new Date(Date.UTC(year, 0, 4))
+  const jan4Weekday = jan4.getUTCDay() || 7
+  const monday = new Date(jan4)
+  monday.setUTCDate(jan4.getUTCDate() - jan4Weekday + 1 + (week - 1) * 7)
+  return monday.toISOString().slice(0, 10)
+}
 
 export type Period = "day" | "week" | "month" | "year"
 
@@ -52,17 +75,16 @@ export function PeriodPager({
           ))}
         </select>
       ) : period === "week" ? (
-        <label className="pager-pick">
-          <span>
-            {dayLabel(weekStart(day))}–{dayLabel(weekEnd(day))}
-          </span>
-          <input
-            type="date"
-            aria-label="选择这一周里的一天"
-            value={day}
-            onChange={(event) => event.target.value && onDay(event.target.value)}
-          />
-        </label>
+        <input
+          className="pager-field"
+          aria-label="选择周"
+          type="week"
+          value={isoWeek(day)}
+          onChange={(event) => {
+            const monday = mondayOfIsoWeek(event.target.value)
+            if (monday) onDay(monday)
+          }}
+        />
       ) : (
         <input
           className="pager-field"
