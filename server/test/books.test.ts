@@ -263,6 +263,24 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
   const saved = (await json<{ service: { priceCents: number; name: string } }>(repriced)).service
   assert.equal(saved.name, "组合套餐")
   assert.equal(saved.priceCents, 6000)
+  const recorded = await app.request("/api/clocks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ occurredOn: today, technicianId: hai.id, serviceId: foot.id, amount: 52 }),
+  })
+  const clockId = (await json<{ clock: { id: number; serviceName: string } }>(recorded)).clock
+  assert.equal(clockId.serviceName, "组合套餐")
+  const renamed = await app.request(`/api/services/${foot.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "组合套餐改名" }),
+  })
+  assert.equal(renamed.status, 200)
+  assert.equal((await json<{ service: { name: string } }>(renamed)).service.name, "组合套餐改名")
+  const kept = await json<{ clocks: Array<{ id: number; serviceName: string }> }>(
+    await app.request(`/api/books?from=${today}&to=${today}`),
+  )
+  assert.equal(kept.clocks.find((clock) => clock.id === clockId.id)?.serviceName, "组合套餐")
   const bad = await app.request("/api/expenses", {
     method: "POST",
     headers: { "content-type": "application/json" },

@@ -109,8 +109,8 @@ export function createApp(db: DatabaseSync) {
     return row
   }
 
-  function readName(value: unknown) {
-    const name = String(value ?? "").trim().slice(0, 20)
+  function readName(value: unknown, max = 20) {
+    const name = String(value ?? "").trim().slice(0, max)
     if (!name) throw new HttpError(400, "名字不能空")
     return name
   }
@@ -163,7 +163,7 @@ export function createApp(db: DatabaseSync) {
 
   app.post("/api/services", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; price?: unknown }
-    const name = readName(body.name)
+    const name = readName(body.name, 40)
     const price = yuanToCents(body.price ?? 0)
     try {
       const result = db.prepare(`INSERT INTO services (name, price_cents) VALUES (?, ?)`).run(name, price)
@@ -177,7 +177,7 @@ export function createApp(db: DatabaseSync) {
     const id = Number(c.req.param("id"))
     const current = getService(id)
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; price?: unknown; active?: unknown }
-    const name = body.name === undefined ? current.name : readName(body.name)
+    const name = body.name === undefined ? current.name : readName(body.name, 40)
     const price = body.price === undefined ? current.price_cents : yuanToCents(body.price)
     const active = body.active === undefined ? current.active : body.active ? 1 : 0
     try {

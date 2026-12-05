@@ -4,7 +4,7 @@ import { api } from "../api"
 import { yuanInput } from "../format"
 import type { Service, Technician } from "../types"
 
-function ServicePrice({
+function ServiceEditor({
   item,
   onDone,
   onError,
@@ -13,16 +13,18 @@ function ServicePrice({
   onDone: () => void
   onError: (message: string) => void
 }) {
+  const [name, setName] = useState(item.name)
   const [price, setPrice] = useState(yuanInput(item.priceCents))
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
+    setName(item.name)
     setPrice(yuanInput(item.priceCents))
-  }, [item.priceCents])
+  }, [item.name, item.priceCents])
 
-  function savePrice() {
+  function save() {
     setPending(true)
-    api(`/api/services/${item.id}`, { method: "PATCH", body: { price } })
+    api(`/api/services/${item.id}`, { method: "PATCH", body: { name, price } })
       .then(() => {
         setPending(false)
         onDone()
@@ -35,10 +37,15 @@ function ServicePrice({
 
   return (
     <div className="service-row">
-      <span className={item.active ? "" : "muted-name"}>{item.name}</span>
+      <input
+        className={item.active ? "field" : "field muted-name"}
+        value={name}
+        maxLength={40}
+        onChange={(event) => setName(event.target.value)}
+      />
       <div className="service-actions">
         <input className="field" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
-        <button className="primary" disabled={pending || price.trim() === ""} onClick={savePrice}>
+        <button className="primary" disabled={pending || name.trim() === "" || price.trim() === ""} onClick={save}>
           保存
         </button>
         <button
@@ -125,9 +132,9 @@ export function SettingsPage() {
 
       <section className="card">
         <h2>项目</h2>
-        <p className="formula">按价格从高到低。参考价是记账时带出的费用。改价不影响已经记下的账。</p>
+        <p className="formula">按价格从高到低。名字和参考价都可以改，不影响已经记下的账。</p>
         {services.map((item) => (
-          <ServicePrice key={item.id} item={item} onDone={load} onError={(message) => setError(message)} />
+          <ServiceEditor key={item.id} item={item} onDone={load} onError={(message) => setError(message)} />
         ))}
         <div className="add-row">
           <input className="field" value={serviceName} placeholder="项目名" onChange={(event) => setServiceName(event.target.value)} />

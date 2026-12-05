@@ -97,6 +97,7 @@ h1, h2, p { margin: 0; }
 .formula { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 12px 0; }
 .sheet-split { margin: 0 0 8px; }
 .service-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.service-row > .field { margin: 0 0 8px; }
 .service-actions {
   display: grid;
   grid-template-columns: 1fr auto auto;
