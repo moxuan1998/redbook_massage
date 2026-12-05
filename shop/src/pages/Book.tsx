@@ -388,7 +388,7 @@ function ClockSheet({
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(event) => event.stopPropagation()}>
+      <div className="sheet sheet-clock" onClick={(event) => event.stopPropagation()}>
         <div className="sheet-head">
           <h2>{clock ? "改这笔上钟" : "记上钟"}</h2>
           <button className="textish" onClick={onClose}>
@@ -419,27 +419,31 @@ function ClockSheet({
           ))}
         </div>
         <span className="sheet-label">项目</span>
-        {[...services].sort((a, b) => b.priceCents - a.priceCents || a.id - b.id).map((item) => (
-          <button
-            key={item.id}
-            className={item.id === serviceId ? "choice on" : "choice"}
-            onClick={() => chooseService(item)}
-          >
-            {item.name}
-            <small>参考价 {yuan(item.priceCents)}</small>
+        <div className="choice-scroll">
+          {[...services].sort((a, b) => b.priceCents - a.priceCents || a.id - b.id).map((item) => (
+            <button
+              key={item.id}
+              className={item.id === serviceId ? "choice on" : "choice"}
+              onClick={() => chooseService(item)}
+            >
+              {item.name}
+              <small>参考价 {yuan(item.priceCents)}</small>
+            </button>
+          ))}
+        </div>
+        <div className="sheet-foot">
+          <span className="sheet-label">这笔收入</span>
+          <input className="field" inputMode="decimal" value={amount} placeholder="到手金额" onChange={(event) => setAmount(event.target.value)} />
+          <input className="field" value={note} placeholder="备注，例如美团到手" onChange={(event) => setNote(event.target.value)} />
+          <button className="primary" disabled={pending || !technicianId || !serviceId || !occurredOn || amount === ""} onClick={save}>
+            保存
           </button>
-        ))}
-        <span className="sheet-label">这笔收入</span>
-        <input className="field" inputMode="decimal" value={amount} placeholder="到手金额" onChange={(event) => setAmount(event.target.value)} />
-        <input className="field" value={note} placeholder="备注，例如美团到手" onChange={(event) => setNote(event.target.value)} />
-        <button className="primary" disabled={pending || !technicianId || !serviceId || !occurredOn || amount === ""} onClick={save}>
-          保存
-        </button>
-        {clock && (
-          <button className="textish danger" disabled={pending} onClick={remove}>
-            删除这笔
-          </button>
-        )}
+          {clock && (
+            <button className="textish danger" disabled={pending} onClick={remove}>
+              删除这笔
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -194,6 +194,27 @@ h1, h2, p { margin: 0; }
   border-radius: 20px 20px 0 0;
   padding: 16px 16px 28px;
 }
+.sheet.sheet-clock {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh, 100%);
+  overflow: hidden;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.sheet.sheet-clock > * { flex-shrink: 0; }
+.sheet.sheet-clock > .choice-scroll {
+  flex: 1 1 auto;
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 8px 0 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.choice-scroll .choice:last-child { margin-bottom: 0; }
+.sheet-foot { flex-shrink: 0; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .sheet h2 { font-size: 20px; }
 .sheet .primary { width: 100%; margin-top: 8px; }
