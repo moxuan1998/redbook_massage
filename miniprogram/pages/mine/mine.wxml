@@ -1,8 +1,0 @@
-<view class="pad">
-  <view class="muted">{{roleLabel}}</view>
-  <view class="h1">{{name}}</view>
-  <view class="card" wx:if="{{isTech}}">{{clocks}} 钟 · 提成 {{commission}}</view>
-  <view class="card" wx:for="{{lines}}" wx:key="index">{{item.roomName}} {{item.name}} {{item.clock}} {{item.amount}}</view>
-  <button class="primary" bindtap="logout">退出</button>
-</view>
-<tab-bar current="/pages/mine/mine" />

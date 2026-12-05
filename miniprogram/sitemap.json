@@ -1,4 +1,0 @@
-{
-  "desc": "店内记账，不对外收录",
-  "rules": [{ "action": "disallow", "page": "*" }]
-}

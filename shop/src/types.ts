@@ -1,74 +1,35 @@
-export type Role = "boss" | "front" | "tech"
+export type Technician = { id: number; name: string; active: boolean }
+export type Service = { id: number; name: string; priceCents: number; active: boolean }
 
-export type User = {
+export type Clock = {
   id: number
-  username: string
-  name: string
-  role: Role
-}
-
-export type Service = {
-  id: number
-  name: string
-  durationMin: number
-  priceCents: number
-  commissionType: "fixed" | "percent"
-  commissionQueue: number
-  commissionPoint: number
-  commissionExtra: number
-  active: boolean
-}
-
-export type Line = {
-  id: number
-  serviceId: number | null
-  technicianId: number
+  occurredOn: string
+  technicianId: number | null
   technicianName: string
-  clockType: "queue" | "point" | "extra"
-  name: string
-  durationMin: number
-  priceCents: number
-  commissionCents: number
-  startedAt: string
-}
-
-export type Order = {
-  id: number
-  roomId: number | null
-  roomName: string
-  roomKind: string
-  status: "open" | "paid" | "void"
-  openedAt: string
-  listCents: number
-  receivedCents: number
+  serviceId: number | null
+  serviceName: string
+  amountCents: number
   note: string
-  afterClose: boolean
-  voidReason: string | null
-  lines: Line[]
-  payments: Array<{ method: string; amountCents: number }>
 }
 
-export type Room = {
+export type Expense = {
   id: number
-  name: string
-  kind: string
-  order: Order | null
+  occurredOn: string
+  category: string
+  amountCents: number
+  note: string
 }
 
-export type Report = {
+export type Books = {
   from: string
   to: string
-  orderCount: number
-  listCents: number
-  receivedCents: number
-  commissionCents: number
+  incomeCents: number
   expenseCents: number
   balanceCents: number
-  cashOnHandCents: number
-  closed: boolean
-  changedAfterClose: boolean
-  byMethod: Array<{ method: string; receivedCents: number; expenseCents: number }>
-  byTech: Array<{ id: number; name: string; clocks: number; commissionCents: number; listCents: number }>
-  byService: Array<{ name: string; count: number; listCents: number }>
+  days: Array<{ day: string; incomeCents: number; expenseCents: number; balanceCents: number }>
+  months: Array<{ month: string; incomeCents: number; expenseCents: number; balanceCents: number }>
+  byTechnician: Array<{ name: string; count: number; incomeCents: number }>
   byCategory: Array<{ category: string; amountCents: number }>
+  clocks: Clock[]
+  expenses: Expense[]
 }

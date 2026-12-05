@@ -11,7 +11,7 @@ const port = Number(process.env.PORT || 8787)
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data")
 mkdirSync(dataDir, { recursive: true })
 const db = openDatabase(path.join(dataDir, "shop.db"))
-const count = db.prepare(`SELECT COUNT(*) AS n FROM users`).get() as { n: number }
+const count = db.prepare(`SELECT COUNT(*) AS n FROM technicians`).get() as { n: number }
 if (Number(count.n) === 0) seed(db)
 
 const app = createApp(db)
