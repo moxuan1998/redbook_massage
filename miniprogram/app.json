@@ -2,6 +2,7 @@
   "pages": [
     "pages/login/login",
     "pages/rooms/rooms",
+    "pages/appointments/appointments",
     "pages/open/open",
     "pages/order/order",
     "pages/today/today",

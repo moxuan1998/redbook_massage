@@ -32,12 +32,12 @@ export function OrderPage() {
 
   return (
     <>
-      <Link className="back" to="/rooms">
-        返回房间
+      <Link className="back" to={order.roomId ? "/rooms" : "/appointments"}>
+        {order.roomId ? "返回房间" : "返回预约"}
       </Link>
       <header className="top">
         <div>
-          <p className="eyebrow">{order.roomKind === "VIP" ? "VIP" : "房间"}</p>
+          <p className="eyebrow">{order.roomKind === "VIP" ? "VIP" : order.roomId ? "房间" : "预约"}</p>
           <h1>{order.roomName}</h1>
         </div>
         <div className="header-money">
@@ -61,6 +61,7 @@ export function OrderPage() {
             </div>
           </div>
         ))}
+        {order.note && order.status === "open" && <p className="formula">{order.note}</p>}
         {order.status === "paid" && (
           <div className="line">
             <div className="line-meta">

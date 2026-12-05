@@ -9,6 +9,7 @@ Component({
           ? [{ path: "/pages/mine/mine", label: "我的提成" }]
           : [
               { path: "/pages/rooms/rooms", label: "房间" },
+              { path: "/pages/appointments/appointments", label: "预约" },
               { path: "/pages/today/today", label: "今日" },
               { path: "/pages/expense/expense", label: "开支" },
               { path: "/pages/mine/mine", label: "我的" },

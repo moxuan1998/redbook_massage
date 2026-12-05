@@ -4,6 +4,7 @@
     <view>{{order.money}}</view>
   </view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="muted" wx:if="{{order.note}}">{{order.note}}</view>
   <view class="card" wx:for="{{order.lines}}" wx:key="id">
     <view class="row">
       <view>{{item.name}} · {{item.clock}}</view>

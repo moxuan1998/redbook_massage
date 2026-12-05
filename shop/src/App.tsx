@@ -1,6 +1,7 @@
 import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom"
 
 import { AuthProvider, useAuth } from "./auth"
+import { AppointmentsPage } from "./pages/Appointments"
 import { ExpensePage } from "./pages/Expense"
 import { LoginPage } from "./pages/Login"
 import { MinePage } from "./pages/Mine"
@@ -16,6 +17,7 @@ function Tabs() {
       ? [{ to: "/mine", label: "我的提成" }]
       : [
           { to: "/rooms", label: "房间" },
+          { to: "/appointments", label: "预约" },
           { to: "/today", label: "今日" },
           { to: "/expense", label: "开支" },
           { to: "/mine", label: "我的" },
@@ -55,6 +57,7 @@ export function App() {
             <Route element={<Floor />}>
               <Route path="/" element={<Navigate to="/rooms" replace />} />
               <Route path="/rooms" element={<RoomsPage />} />
+              <Route path="/appointments" element={<AppointmentsPage />} />
               <Route path="/orders/:id" element={<OrderPage />} />
               <Route path="/today" element={<TodayPage />} />
               <Route path="/expense" element={<ExpensePage />} />

@@ -17,3 +17,9 @@ export function addCalendarDays(day: string, days: number): string {
 export function monthStart(day: string): string {
   return `${day.slice(0, 8)}01`
 }
+
+export function shanghaiLocalToIso(day: string, time: string): string {
+  const [year, month, date] = day.split("-").map(Number)
+  const [hour, minute] = time.split(":").map(Number)
+  return new Date(Date.UTC(year, month - 1, date, hour - 8, minute, 0)).toISOString()
+}

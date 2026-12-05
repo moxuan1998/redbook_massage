@@ -58,6 +58,7 @@ h1, h2, p { margin: 0; }
   letter-spacing: 0.02em;
 }
 .header-money { text-align: right; }
+.top .primary { width: auto; align-self: center; margin-top: 0; white-space: nowrap; padding: 10px 16px; }
 .header-money span, .stat span, .line-meta, .hint, .sheet-label {
   display: block;
   color: var(--muted);
@@ -183,7 +184,7 @@ h1, h2, p { margin: 0; }
   border: 1px solid var(--line);
 }
 .stat b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.formula { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.formula { color: var(--muted); font-size: 13px; line-height: 1.5; margin-bottom: 12px; }
 .row {
   display: flex;
   justify-content: space-between;

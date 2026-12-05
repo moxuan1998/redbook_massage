@@ -34,7 +34,7 @@ export type Line = {
 
 export type Order = {
   id: number
-  roomId: number
+  roomId: number | null
   roomName: string
   roomKind: string
   status: "open" | "paid" | "void"

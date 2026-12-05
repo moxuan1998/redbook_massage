@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite"
 import { Hono } from "hono"
 import { cors } from "hono/cors"
 
-import { shanghaiDate } from "./dates.js"
+import { shanghaiDate, shanghaiLocalToIso } from "./dates.js"
 import { resetAndSeed, setting, verifyPin, hashPin, type Role, type User } from "./db.js"
 import { HttpError } from "./errors.js"
 import {
@@ -36,7 +36,7 @@ type ServiceRow = {
 
 type OrderRow = {
   id: number
-  room_id: number
+  room_id: number | null
   status: "open" | "paid" | "void"
   opened_at: string
   closed_at: string | null
@@ -67,6 +67,7 @@ type LineRow = {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export function createApp(db: DatabaseSync) {
   const app = new Hono<{ Variables: Vars }>()
@@ -191,6 +192,33 @@ export function createApp(db: DatabaseSync) {
     }
   }
 
+  function assertTechFree(techId: number) {
+    const busy = db
+      .prepare(
+        `SELECT 1 AS ok FROM order_lines l
+         JOIN orders o ON o.id = l.order_id
+         WHERE l.technician_id = ? AND o.status = 'open'`,
+      )
+      .get(techId)
+    if (busy) throw new HttpError(409, "这个技师还在上钟")
+  }
+
+  function assertNoOverlap(techId: number, startIso: string, durationMin: number) {
+    const start = new Date(startIso).getTime()
+    const end = start + durationMin * 60_000
+    const rows = db
+      .prepare(
+        `SELECT start_at, duration_min FROM appointments
+         WHERE technician_id = ? AND status IN ('booked', 'in_service')`,
+      )
+      .all(techId) as Array<{ start_at: string; duration_min: number }>
+    for (const row of rows) {
+      const otherStart = new Date(row.start_at).getTime()
+      const otherEnd = otherStart + row.duration_min * 60_000
+      if (otherStart < end && otherEnd > start) throw new HttpError(409, "这个时段技师已经有预约")
+    }
+  }
+
   function readClockBody(body: Record<string, unknown>) {
     const service = getService(Number(body.serviceId))
     const tech = getTech(Number(body.technicianId))
@@ -232,7 +260,7 @@ export function createApp(db: DatabaseSync) {
     return {
       id: row.id,
       roomId: row.room_id,
-      roomName: row.room_name ?? "",
+      roomName: row.room_id ? (row.room_name ?? "") : "预约",
       roomKind: row.room_kind ?? "",
       status: row.status,
       openedAt: row.opened_at,
@@ -264,7 +292,7 @@ export function createApp(db: DatabaseSync) {
     const row = db
       .prepare(
         `SELECT o.*, r.name AS room_name, r.kind AS room_kind
-         FROM orders o JOIN rooms r ON r.id = o.room_id
+         FROM orders o LEFT JOIN rooms r ON r.id = o.room_id
          WHERE o.id = ?`,
       )
       .get(id) as OrderRow | undefined
@@ -337,10 +365,10 @@ export function createApp(db: DatabaseSync) {
     const lines = db
       .prepare(
         `SELECT l.clock_type, l.name, l.price_cents, l.commission_cents, l.started_at,
-                o.paid_on, r.name AS room_name
+                o.paid_on, COALESCE(r.name, '预约') AS room_name
          FROM order_lines l
          JOIN orders o ON o.id = l.order_id
-         JOIN rooms r ON r.id = o.room_id
+         LEFT JOIN rooms r ON r.id = o.room_id
          WHERE l.technician_id = ? AND o.status = 'paid' AND o.paid_on >= ? AND o.paid_on <= ?
          ORDER BY o.paid_on DESC, l.id DESC`,
       )
@@ -356,10 +384,10 @@ export function createApp(db: DatabaseSync) {
     const commissionCentsSum = lines.reduce((sum, line) => sum + line.commission_cents, 0)
     const openLines = db
       .prepare(
-        `SELECT l.clock_type, l.name, l.price_cents, l.commission_cents, l.started_at, r.name AS room_name
+        `SELECT l.clock_type, l.name, l.price_cents, l.commission_cents, l.started_at, COALESCE(r.name, '预约') AS room_name
          FROM order_lines l
          JOIN orders o ON o.id = l.order_id
-         JOIN rooms r ON r.id = o.room_id
+         LEFT JOIN rooms r ON r.id = o.room_id
          WHERE l.technician_id = ? AND o.status = 'open'
          ORDER BY l.id`,
       )
@@ -541,7 +569,16 @@ export function createApp(db: DatabaseSync) {
          SET status = 'paid', closed_at = ?, paid_on = ?, list_cents = ?, received_cents = ?,
              note = ?, after_close = ?
          WHERE id = ?`,
-      ).run(now, today, list, received, String(body.note ?? "").slice(0, 80), afterClose, orderId)
+      ).run(
+        now,
+        today,
+        list,
+        received,
+        String(body.note ?? "").trim().slice(0, 80) || order.note,
+        afterClose,
+        orderId,
+      )
+      db.prepare(`UPDATE appointments SET status = 'done' WHERE order_id = ? AND status = 'in_service'`).run(orderId)
       audit(user.id, "checkout", "order", orderId, "", { received, afterClose: Boolean(afterClose) })
     })
     return c.json({ order: presentOrder(loadOrder(orderId)) })
@@ -562,6 +599,9 @@ export function createApp(db: DatabaseSync) {
       db.prepare(
         `UPDATE orders SET status = 'void', void_reason = ?, voided_at = ?, voided_by = ? WHERE id = ?`,
       ).run(reason, now, user.id, orderId)
+      db.prepare(
+        `UPDATE appointments SET status = 'cancelled' WHERE order_id = ? AND status = 'in_service'`,
+      ).run(orderId)
       audit(user.id, "void", "order", orderId, reason)
     })
     return c.json({ order: presentOrder(loadOrder(orderId)) })
@@ -589,7 +629,7 @@ export function createApp(db: DatabaseSync) {
     const rows = db
       .prepare(
         `SELECT o.*, r.name AS room_name, r.kind AS room_kind
-         FROM orders o JOIN rooms r ON r.id = o.room_id
+         FROM orders o LEFT JOIN rooms r ON r.id = o.room_id
          WHERE (
            o.status = 'open'
            OR (o.status = 'paid' AND o.paid_on >= ? AND o.paid_on <= ?)
@@ -600,6 +640,172 @@ export function createApp(db: DatabaseSync) {
       )
       .all(...params) as OrderRow[]
     return c.json({ orders: rows.map(presentOrder) })
+  })
+
+  type AppointmentRow = {
+    id: number
+    technician_id: number
+    technician_name: string
+    service_id: number
+    service_name: string
+    price_cents: number
+    guest_name: string
+    clock_type: ClockType
+    start_at: string
+    duration_min: number
+    day: string
+    status: string
+    order_id: number | null
+    room_id: number | null
+    room_name: string | null
+  }
+
+  const appointmentSql = `
+    SELECT a.*, u.name AS technician_name, s.name AS service_name, s.price_cents, r.name AS room_name
+    FROM appointments a
+    JOIN users u ON u.id = a.technician_id
+    JOIN services s ON s.id = a.service_id
+    LEFT JOIN rooms r ON r.id = a.room_id
+  `
+
+  function presentAppointment(row: AppointmentRow) {
+    return {
+      id: row.id,
+      technicianId: row.technician_id,
+      technicianName: row.technician_name,
+      serviceId: row.service_id,
+      serviceName: row.service_name,
+      priceCents: row.price_cents,
+      guestName: row.guest_name,
+      clockType: row.clock_type,
+      startAt: row.start_at,
+      durationMin: row.duration_min,
+      day: row.day,
+      status: row.status,
+      orderId: row.order_id,
+      roomId: row.room_id,
+      roomName: row.room_name ?? "",
+    }
+  }
+
+  function loadAppointment(id: number): AppointmentRow {
+    const row = db.prepare(`${appointmentSql} WHERE a.id = ?`).get(id) as AppointmentRow | undefined
+    if (!row) throw new HttpError(404, "没有这个预约")
+    return row
+  }
+
+  app.get("/api/appointments", (c) => {
+    const user = requireUser(c)
+    requireFloor(user)
+    const from = c.req.query("from") || shanghaiDate()
+    const to = c.req.query("to") || from
+    if (!DAY.test(from) || !DAY.test(to)) throw new HttpError(400, "日期不对")
+    const rows = db
+      .prepare(`${appointmentSql} WHERE a.day >= ? AND a.day <= ? ORDER BY a.start_at, a.id`)
+      .all(from, to) as AppointmentRow[]
+    return c.json({ appointments: rows.map(presentAppointment) })
+  })
+
+  app.post("/api/appointments", async (c) => {
+    const user = requireUser(c)
+    requireFloor(user)
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>
+    const day = String(body.day ?? "")
+    const time = String(body.time ?? "")
+    if (!DAY.test(day) || !CLOCK_TIME.test(time)) throw new HttpError(400, "时间不对")
+    const service = getService(Number(body.serviceId))
+    const tech = getTech(Number(body.technicianId))
+    const clockType = body.clockType === undefined || body.clockType === "" ? "point" : body.clockType
+    if (!isClockType(clockType)) throw new HttpError(400, "请选择排钟、点钟或加钟")
+    const guestName = String(body.guestName ?? "").trim().slice(0, 20)
+    const startAt = shanghaiLocalToIso(day, time)
+    const id = withTx(() => {
+      assertNoOverlap(tech.id, startAt, service.duration_min)
+      const result = db
+        .prepare(
+          `INSERT INTO appointments
+            (technician_id, service_id, guest_name, clock_type, start_at, duration_min, day, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?)`,
+        )
+        .run(tech.id, service.id, guestName, clockType, startAt, service.duration_min, day, new Date().toISOString())
+      const appointmentId = Number(result.lastInsertRowid)
+      audit(user.id, "book", "appointment", appointmentId, "", { tech: tech.name, service: service.name, day, time })
+      return appointmentId
+    })
+    return c.json({ appointment: presentAppointment(loadAppointment(id)) })
+  })
+
+  app.post("/api/appointments/:id/cancel", (c) => {
+    const user = requireUser(c)
+    requireFloor(user)
+    const id = Number(c.req.param("id"))
+    withTx(() => {
+      const appointment = loadAppointment(id)
+      if (appointment.status !== "booked") throw new HttpError(400, "已经开始的预约，到账单里作废")
+      db.prepare(`UPDATE appointments SET status = 'cancelled' WHERE id = ?`).run(id)
+      audit(user.id, "cancel", "appointment", id, "")
+    })
+    return c.json({ appointment: presentAppointment(loadAppointment(id)) })
+  })
+
+  app.post("/api/appointments/:id/start", async (c) => {
+    const user = requireUser(c)
+    requireFloor(user)
+    const id = Number(c.req.param("id"))
+    const body = (await c.req.json().catch(() => ({}))) as { roomId?: unknown }
+    const roomId = body.roomId == null || body.roomId === "" ? null : Number(body.roomId)
+    withTx(() => {
+      const appointment = loadAppointment(id)
+      if (appointment.status !== "booked") throw new HttpError(400, "这个预约不能再开始")
+      assertTechFree(appointment.technician_id)
+      if (roomId != null) {
+        if (!Number.isInteger(roomId)) throw new HttpError(400, "房间不对")
+        const room = db.prepare(`SELECT id, active FROM rooms WHERE id = ?`).get(roomId) as
+          | { id: number; active: number }
+          | undefined
+        if (!room || !room.active) throw new HttpError(400, "房间不存在")
+        const taken = db.prepare(`SELECT 1 AS ok FROM orders WHERE room_id = ? AND status = 'open'`).get(roomId)
+        if (taken) throw new HttpError(409, "这个房间有人")
+      }
+      const service = getService(appointment.service_id)
+      const tech = getTech(appointment.technician_id)
+      const now = new Date().toISOString()
+      const line = lineFrom(service, tech, appointment.clock_type, now)
+      const note = appointment.guest_name ? `预约 ${appointment.guest_name}` : "预约"
+      const order = db
+        .prepare(
+          `INSERT INTO orders (room_id, status, opened_at, list_cents, note, opened_by)
+           VALUES (?, 'open', ?, ?, ?, ?)`,
+        )
+        .run(roomId, now, line.price_cents, note, user.id)
+      const orderId = Number(order.lastInsertRowid)
+      db.prepare(
+        `INSERT INTO order_lines
+          (order_id, service_id, technician_id, clock_type, name, duration_min, price_cents, commission_cents, started_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        orderId,
+        line.service_id,
+        line.technician_id,
+        line.clock_type,
+        line.name,
+        line.duration_min,
+        line.price_cents,
+        line.commission_cents,
+        line.started_at,
+      )
+      db.prepare(`UPDATE appointments SET status = 'in_service', order_id = ?, room_id = ? WHERE id = ?`).run(
+        orderId,
+        roomId,
+        id,
+      )
+      audit(user.id, "start", "appointment", id, "", { orderId, roomId })
+    })
+    const appointment = loadAppointment(id)
+    return c.json({
+      appointment: presentAppointment(appointment),
+      order: presentOrder(loadOrder(appointment.order_id as number)),
+    })
   })
 
   app.get("/api/today", (c) => {

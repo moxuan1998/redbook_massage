@@ -66,7 +66,7 @@ export function migrate(db: DatabaseSync) {
 
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY,
-      room_id INTEGER NOT NULL REFERENCES rooms(id),
+      room_id INTEGER REFERENCES rooms(id),
       status TEXT NOT NULL CHECK(status IN ('open','paid','void')),
       opened_at TEXT NOT NULL,
       closed_at TEXT,
@@ -123,6 +123,21 @@ export function migrate(db: DatabaseSync) {
       snapshot_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS appointments (
+      id INTEGER PRIMARY KEY,
+      technician_id INTEGER NOT NULL REFERENCES users(id),
+      service_id INTEGER NOT NULL REFERENCES services(id),
+      guest_name TEXT NOT NULL DEFAULT '',
+      clock_type TEXT NOT NULL CHECK(clock_type IN ('queue','point','extra')),
+      start_at TEXT NOT NULL,
+      duration_min INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('booked','in_service','done','cancelled')),
+      order_id INTEGER REFERENCES orders(id),
+      room_id INTEGER REFERENCES rooms(id),
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS audit (
       id INTEGER PRIMARY KEY,
       at TEXT NOT NULL,
@@ -134,6 +149,39 @@ export function migrate(db: DatabaseSync) {
       data_json TEXT NOT NULL DEFAULT '{}'
     );
   `)
+  relaxOrderRoom(db)
+}
+
+function relaxOrderRoom(db: DatabaseSync) {
+  const columns = db.prepare(`PRAGMA table_info(orders)`).all() as Array<{ name: string; notnull: number }>
+  const room = columns.find((column) => column.name === "room_id")
+  if (!room || room.notnull === 0) return
+  db.exec("PRAGMA foreign_keys = OFF")
+  db.exec(`
+    CREATE TABLE orders_relaxed (
+      id INTEGER PRIMARY KEY,
+      room_id INTEGER REFERENCES rooms(id),
+      status TEXT NOT NULL CHECK(status IN ('open','paid','void')),
+      opened_at TEXT NOT NULL,
+      closed_at TEXT,
+      paid_on TEXT,
+      list_cents INTEGER NOT NULL DEFAULT 0,
+      received_cents INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      after_close INTEGER NOT NULL DEFAULT 0,
+      void_reason TEXT,
+      voided_at TEXT,
+      voided_by INTEGER REFERENCES users(id),
+      opened_by INTEGER REFERENCES users(id)
+    );
+    INSERT INTO orders_relaxed
+      (id, room_id, status, opened_at, closed_at, paid_on, list_cents, received_cents, note, after_close, void_reason, voided_at, voided_by, opened_by)
+      SELECT id, room_id, status, opened_at, closed_at, paid_on, list_cents, received_cents, note, after_close, void_reason, voided_at, voided_by, opened_by
+      FROM orders;
+    DROP TABLE orders;
+    ALTER TABLE orders_relaxed RENAME TO orders;
+  `)
+  db.exec("PRAGMA foreign_keys = ON")
 }
 
 export function hashPin(pin: string): string {
@@ -159,6 +207,7 @@ export function resetAndSeed(db: DatabaseSync) {
     DELETE FROM expenses;
     DELETE FROM payments;
     DELETE FROM order_lines;
+    DELETE FROM appointments;
     DELETE FROM orders;
     DELETE FROM services;
     DELETE FROM rooms;
@@ -396,6 +445,20 @@ export function seed(db: DatabaseSync) {
   openOrder({ room: "102", tech: "qiang", service: "中式推拿", clock: "point", startedAt: minutesAgo(42) })
   openOrder({ room: "103", tech: "zhou", service: "足疗", clock: "queue", startedAt: minutesAgo(18) })
   openOrder({ room: "105", tech: "mei", service: "采耳", clock: "point", startedAt: minutesAgo(10) })
+
+  const spa = service("精油SPA")
+  db.prepare(
+    `INSERT INTO appointments
+      (technician_id, service_id, guest_name, clock_type, start_at, duration_min, day, status, created_at)
+     VALUES (?, ?, '李女士', 'point', ?, ?, ?, 'booked', ?)`,
+  ).run(
+    userId("hai"),
+    spa.id,
+    new Date(Date.now() + 90 * 60_000).toISOString(),
+    spa.duration_min,
+    today,
+    new Date().toISOString(),
+  )
 }
 
 export function setting(db: DatabaseSync, key: string): string {

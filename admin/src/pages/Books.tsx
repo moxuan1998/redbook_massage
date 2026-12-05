@@ -17,6 +17,34 @@ type Order = {
   payments: Array<{ method: string; amountCents: number }>
 }
 
+type Appointment = {
+  id: number
+  technicianName: string
+  serviceName: string
+  guestName: string
+  clockType: string
+  startAt: string
+  durationMin: number
+  status: string
+  roomName: string
+}
+
+const APPOINTMENT_STATUS: Record<string, string> = {
+  booked: "待到店",
+  in_service: "服务中",
+  done: "已结",
+  cancelled: "已取消",
+}
+
+function shanghaiClock(iso: string): string {
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso))
+}
+
 type Expense = {
   id: number
   category: string
@@ -34,16 +62,19 @@ export function BooksPage() {
   const [to, setTo] = useState(today)
   const [orders, setOrders] = useState<Order[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
+  const [appointments, setAppointments] = useState<Appointment[]>([])
   const [error, setError] = useState("")
 
   function load(nextFrom = from, nextTo = to) {
     Promise.all([
       api<{ orders: Order[] }>(`/api/orders?from=${nextFrom}&to=${nextTo}`),
       api<{ expenses: Expense[] }>(`/api/expenses?from=${nextFrom}&to=${nextTo}`),
+      api<{ appointments: Appointment[] }>(`/api/appointments?from=${nextFrom}&to=${nextTo}`),
     ])
-      .then(([orderData, expenseData]) => {
+      .then(([orderData, expenseData, appointmentData]) => {
         setOrders(orderData.orders)
         setExpenses(expenseData.expenses)
+        setAppointments(appointmentData.appointments)
       })
       .catch((err: Error) => setError(err.message))
   }
@@ -119,6 +150,29 @@ export function BooksPage() {
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="panel">
+        <h2>预约</h2>
+        <table>
+          <tbody>
+            {appointments.map((row) => (
+              <tr key={row.id} className={row.status === "cancelled" ? "void" : ""}>
+                <td>{shanghaiClock(row.startAt)}</td>
+                <td>
+                  {row.technicianName} {row.serviceName} {CLOCK[row.clockType]} · {row.durationMin} 分钟
+                  {row.guestName ? ` · ${row.guestName}` : ""}
+                  {row.roomName ? ` · ${row.roomName}` : ""}
+                </td>
+                <td className="right">{APPOINTMENT_STATUS[row.status] || row.status}</td>
+              </tr>
+            ))}
+            {appointments.length === 0 && (
+              <tr>
+                <td>这段时间没有预约</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
