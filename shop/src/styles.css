@@ -137,6 +137,19 @@ h1, h2, p { margin: 0; }
 }
 .clock-line small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .clock-line strong { white-space: nowrap; }
+.bucket { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.bucket-label { margin-top: 10px; }
+.bucket-head {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  text-align: left;
+}
 .muted-name { color: var(--muted); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }

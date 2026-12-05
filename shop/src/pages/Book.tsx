@@ -188,10 +188,10 @@ export function BookPage() {
         </section>
       )}
 
-      {period === "month" && books && (
+      {(period === "week" || period === "month") && books && (
         <section>
           <h2 className="section-title">每天</h2>
-          {books.days.length === 0 && <div className="card empty">这个月还没有账</div>}
+          {books.days.length === 0 && <div className="card empty">{period === "week" ? "这一周还没有账" : "这个月还没有账"}</div>}
           {books.days.map((row) => (
             <button
               key={row.day}

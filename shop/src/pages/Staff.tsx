@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react"
 
 import { api } from "../api"
-import { SOURCE, addDays, dayLabel, monthEnd, monthStart, periodLabel, shanghaiToday, shiftMonth, weekEnd, weekStart, yuan } from "../format"
-import type { Books, Technician } from "../types"
+import { SOURCE, addDays, dayLabel, monthEnd, monthLabel, monthStart, periodLabel, shanghaiToday, shiftMonth, weekEnd, weekStart, yuan } from "../format"
+import type { Books, Clock, Technician } from "../types"
 
 type Period = "day" | "week" | "month" | "year"
+
+function groupClocks(clocks: Clock[], by: "day" | "month") {
+  const map = new Map<string, Clock[]>()
+  for (const clock of clocks) {
+    const key = by === "day" ? clock.occurredOn : clock.occurredOn.slice(0, 7)
+    const list = map.get(key) ?? []
+    list.push(clock)
+    map.set(key, list)
+  }
+  return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))
+}
 
 function rangeOf(period: Period, day: string) {
   if (period === "day") return { from: day, to: day }
@@ -12,6 +23,83 @@ function rangeOf(period: Period, day: string) {
   if (period === "month") return { from: monthStart(day), to: monthEnd(day) }
   const year = day.slice(0, 4)
   return { from: `${year}-01-01`, to: `${year}-12-31` }
+}
+
+function ClockLine({ clock }: { clock: Clock }) {
+  return (
+    <div className="clock-line">
+      <span>
+        {clock.serviceName}
+        <small>
+          {SOURCE[clock.source] || clock.source} · 费用 {yuan(clock.amountCents)}
+          {clock.note ? ` · ${clock.note}` : ""}
+        </small>
+      </span>
+      <strong>{yuan(clock.technicianCents)}</strong>
+    </div>
+  )
+}
+
+function TechBuckets({
+  period,
+  clocks,
+  onOpenDay,
+  onOpenMonth,
+}: {
+  period: Period
+  clocks: Clock[]
+  onOpenDay: (day: string) => void
+  onOpenMonth: (month: string) => void
+}) {
+  if (period === "day") {
+    return (
+      <>
+        {clocks.map((clock) => (
+          <ClockLine key={clock.id} clock={clock} />
+        ))}
+      </>
+    )
+  }
+  if (period === "year") {
+    return (
+      <>
+        <div className="sub bucket-label">各月</div>
+        {groupClocks(clocks, "month").map(([month, rows]) => (
+          <div className="bucket" key={month}>
+            <button
+              className="bucket-head"
+              onClick={() => onOpenMonth(month)}
+            >
+              <strong>{monthLabel(month)}</strong>
+              <span>{yuan(rows.reduce((sum, clock) => sum + clock.technicianCents, 0))}</span>
+            </button>
+            <div className="sub">
+              {rows.length} 钟 · 费用 {yuan(rows.reduce((sum, clock) => sum + clock.amountCents, 0))}
+            </div>
+          </div>
+        ))}
+      </>
+    )
+  }
+  return (
+    <>
+      <div className="sub bucket-label">每天</div>
+      {groupClocks(clocks, "day").map(([date, rows]) => (
+        <div className="bucket" key={date}>
+          <button className="bucket-head" onClick={() => onOpenDay(date)}>
+            <strong>{dayLabel(date)}</strong>
+            <span>{yuan(rows.reduce((sum, clock) => sum + clock.technicianCents, 0))}</span>
+          </button>
+          <div className="sub">
+            {rows.length} 钟 · 费用 {yuan(rows.reduce((sum, clock) => sum + clock.amountCents, 0))}
+          </div>
+          {rows.map((clock) => (
+            <ClockLine key={clock.id} clock={clock} />
+          ))}
+        </div>
+      ))}
+    </>
+  )
 }
 
 export function StaffPage() {
@@ -108,20 +196,18 @@ export function StaffPage() {
           <div className="sub">
             {tech.count} 钟 · 费用 {yuan(tech.feeCents)}
           </div>
-          {(books?.clocks ?? [])
-            .filter((clock) => clock.technicianName === tech.name)
-            .map((clock) => (
-              <div className="clock-line" key={clock.id}>
-                <span>
-                  {dayLabel(clock.occurredOn)} · {clock.serviceName}
-                  <small>
-                    {SOURCE[clock.source] || clock.source} · 费用 {yuan(clock.amountCents)}
-                    {clock.note ? ` · ${clock.note}` : ""}
-                  </small>
-                </span>
-                <strong>{yuan(clock.technicianCents)}</strong>
-              </div>
-            ))}
+          <TechBuckets
+            period={period}
+            clocks={(books?.clocks ?? []).filter((clock) => clock.technicianName === tech.name)}
+            onOpenDay={(date) => {
+              setDay(date)
+              setPeriod("day")
+            }}
+            onOpenMonth={(month) => {
+              setDay(`${month}-01`)
+              setPeriod("month")
+            }}
+          />
         </article>
       ))}
     </>
