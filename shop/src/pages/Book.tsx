@@ -12,14 +12,17 @@ import {
   periodLabel,
   shanghaiToday,
   shiftMonth,
+  weekEnd,
+  weekStart,
   yuan,
 } from "../format"
 import type { Books, Clock, Expense, Service, Technician } from "../types"
 
-type Period = "day" | "month" | "year"
+type Period = "day" | "week" | "month" | "year"
 
 function rangeOf(period: Period, day: string) {
   if (period === "day") return { from: day, to: day }
+  if (period === "week") return { from: weekStart(day), to: weekEnd(day) }
   if (period === "month") return { from: monthStart(day), to: monthEnd(day) }
   const year = day.slice(0, 4)
   return { from: `${year}-01-01`, to: `${year}-12-31` }
@@ -59,6 +62,7 @@ export function BookPage() {
 
   function shift(delta: number) {
     if (period === "day") setDay(addDays(day, delta))
+    else if (period === "week") setDay(addDays(day, delta * 7))
     else if (period === "month") setDay(shiftMonth(day, delta))
     else setDay(`${Number(day.slice(0, 4)) + delta}-01-01`)
   }
@@ -71,13 +75,14 @@ export function BookPage() {
       <header className="top">
         <div>
           <p className="eyebrow">林间按摩</p>
-          <h1>{periodLabel(period, day)}</h1>
+          <h1 className={period === "week" ? "week-title" : ""}>{periodLabel(period, day)}</h1>
         </div>
       </header>
       <div className="segment">
         {(
           [
             ["day", "日"],
+            ["week", "周"],
             ["month", "月"],
             ["year", "年"],
           ] as const
@@ -89,7 +94,15 @@ export function BookPage() {
       </div>
       <div className="pager">
         <button onClick={() => shift(-1)}>上一段</button>
-        <strong>{period === "day" ? day : period === "month" ? day.slice(0, 7) : day.slice(0, 4)}</strong>
+        <strong>
+          {period === "day"
+            ? day
+            : period === "week"
+              ? `${dayLabel(weekStart(day))}–${dayLabel(weekEnd(day))}`
+              : period === "month"
+                ? day.slice(0, 7)
+                : day.slice(0, 4)}
+        </strong>
         <button onClick={() => shift(1)}>下一段</button>
       </div>
       {error && <div className="error">{error}</div>}
@@ -132,19 +145,47 @@ export function BookPage() {
         </section>
       )}
 
-      {books && books.byTechnician.length > 0 && (
+      {period === "day" && books && books.byTechnician.length > 0 && (
         <section className="card">
           <h2>技师</h2>
           {books.byTechnician.map((row) => (
             <div className="row" key={row.name}>
               <span>
                 {row.name}
-                <small>
-                  {row.count} 钟
-                </small>
+                <small>{row.count} 钟</small>
               </span>
               <strong>{yuan(row.incomeCents)}</strong>
             </div>
+          ))}
+        </section>
+      )}
+
+      {period !== "day" && books && (
+        <section>
+          <h2 className="section-title">技师上钟</h2>
+          {books.byTechnician.length === 0 && <div className="card empty">这段时间还没有上钟</div>}
+          {books.byTechnician.map((tech) => (
+            <article className="card" key={tech.name}>
+              <div className="line-top">
+                <strong>{tech.name}</strong>
+                <span>{yuan(tech.incomeCents)}</span>
+              </div>
+              <div className="sub">{tech.count} 钟</div>
+              {books.clocks
+                .filter((clock) => clock.technicianName === tech.name)
+                .map((clock) => (
+                  <button key={clock.id} className="clock-line" onClick={() => setEditingClock(clock)}>
+                    <span>
+                      {dayLabel(clock.occurredOn)} · {clock.serviceName}
+                      <small>
+                        {SOURCE[clock.source] || clock.source}
+                        {clock.note ? ` · ${clock.note}` : ""}
+                      </small>
+                    </span>
+                    <strong>{yuan(clock.amountCents)}</strong>
+                  </button>
+                ))}
+            </article>
           ))}
         </section>
       )}

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 
 import { createApp } from "../src/app.js"
 import { migrate, seed } from "../src/db.js"
-import { addCalendarDays, monthEnd, monthStart, shanghaiDate } from "../src/dates.js"
+import { addCalendarDays, monthEnd, monthStart, shanghaiDate, weekEnd, weekStart } from "../src/dates.js"
 
 function setup() {
   const db = new DatabaseSync(":memory:")
@@ -148,6 +148,59 @@ test("month and year roll the same entries up, and a correction rewrites the tot
   )
   assert.equal(empty.incomeCents, 0)
   assert.equal(empty.expenseCents, 100000)
+})
+
+test("a week counts each technician's clocks and leaves out the days outside it", async () => {
+  assert.equal(weekStart("2026-12-05"), "2026-11-30")
+  assert.equal(weekEnd("2026-12-05"), "2026-12-06")
+  assert.equal(weekStart("2026-12-06"), "2026-11-30")
+  assert.equal(weekStart("2026-11-30"), "2026-11-30")
+
+  const app = setup()
+  const catalog = await json<{
+    technicians: Array<{ id: number; name: string }>
+    services: Array<{ id: number; name: string }>
+  }>(await app.request("/api/catalog"))
+  const qian = catalog.technicians.find((person) => person.name === "千千")
+  const wan = catalog.technicians.find((person) => person.name === "婉婉")
+  const item = catalog.services.find((service) => service.name === "组合套餐")
+  assert.ok(qian && wan && item)
+  for (const [person, occurredOn, amount] of [
+    [qian, "2026-11-30", 52],
+    [qian, "2026-12-06", 100],
+    [wan, "2026-12-03", 80],
+    [qian, "2026-11-29", 200],
+  ] as const) {
+    const res = await app.request("/api/clocks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ occurredOn, technicianId: person.id, serviceId: item.id, amount, source: "douyin" }),
+    })
+    assert.equal(res.status, 200)
+  }
+
+  const week = await json<{
+    incomeCents: number
+    byTechnician: Array<{ name: string; count: number; incomeCents: number }>
+    clocks: Array<{ technicianName: string; occurredOn: string; amountCents: number; serviceName: string }>
+  }>(await app.request("/api/books?from=2026-11-30&to=2026-12-06"))
+  assert.equal(week.incomeCents, 5200 + 10000 + 8000)
+  const qianTotal = week.byTechnician.find((row) => row.name === "千千")
+  const wanTotal = week.byTechnician.find((row) => row.name === "婉婉")
+  assert.equal(qianTotal?.count, 2)
+  assert.equal(qianTotal?.incomeCents, 15200)
+  assert.equal(wanTotal?.count, 1)
+  assert.equal(wanTotal?.incomeCents, 8000)
+  assert.deepEqual(
+    week.clocks.filter((clock) => clock.technicianName === "千千").map((clock) => clock.occurredOn),
+    ["2026-12-06", "2026-11-30"],
+  )
+  assert.equal(week.clocks.some((clock) => clock.occurredOn === "2026-11-29"), false)
+
+  const year = await json<{ byTechnician: Array<{ name: string; incomeCents: number }> }>(
+    await app.request("/api/books?from=2026-01-01&to=2026-12-31"),
+  )
+  assert.equal(year.byTechnician.find((row) => row.name === "千千")?.incomeCents, 15200 + 20000)
 })
 
 test("catalog names can be added and turned off, and a bad amount is refused", async () => {

@@ -24,6 +24,17 @@ export function monthEnd(day: string): string {
   return last.toISOString().slice(0, 10)
 }
 
+export function weekStart(day: string): string {
+  const [year, month, date] = day.split("-").map(Number)
+  const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay()
+  const delta = weekday === 0 ? -6 : 1 - weekday
+  return addCalendarDays(day, delta)
+}
+
+export function weekEnd(day: string): string {
+  return addCalendarDays(weekStart(day), 6)
+}
+
 export function shiftMonth(day: string, delta: number): string {
   const [year, month] = day.split("-").map(Number)
   const shifted = new Date(Date.UTC(year, month - 1 + delta, 1))

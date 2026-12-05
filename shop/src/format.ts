@@ -37,6 +37,17 @@ export function addDays(day: string, days: number): string {
   return utc.toISOString().slice(0, 10)
 }
 
+export function weekStart(day: string): string {
+  const [year, month, date] = day.split("-").map(Number)
+  const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay()
+  const delta = weekday === 0 ? -6 : 1 - weekday
+  return addDays(day, delta)
+}
+
+export function weekEnd(day: string): string {
+  return addDays(weekStart(day), 6)
+}
+
 export function shiftMonth(day: string, delta: number): string {
   const [year, month] = day.split("-").map(Number)
   return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 10)
@@ -51,12 +62,27 @@ export function monthEnd(day: string): string {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
 }
 
-export function periodLabel(period: "day" | "month" | "year", day: string): string {
+export function periodLabel(period: "day" | "week" | "month" | "year", day: string): string {
   const [year, month, date] = day.split("-")
   if (period === "year") return `${year}年`
   if (period === "month") return `${year}年${Number(month)}月`
+  if (period === "week") return weekTitle(day)
   if (day === shanghaiToday()) return "今天"
   return `${year}年${Number(month)}月${Number(date)}日`
+}
+
+function weekTitle(day: string): string {
+  const start = weekStart(day)
+  const end = weekEnd(day)
+  const [startYear, startMonth, startDate] = start.split("-")
+  const [endYear, endMonth, endDate] = end.split("-")
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${startYear}年${Number(startMonth)}月${Number(startDate)}日–${Number(endDate)}日`
+  }
+  if (startYear === endYear) {
+    return `${startYear}年${Number(startMonth)}月${Number(startDate)}日–${Number(endMonth)}月${Number(endDate)}日`
+  }
+  return `${startYear}年${Number(startMonth)}月${Number(startDate)}日–${endYear}年${Number(endMonth)}月${Number(endDate)}日`
 }
 
 export function dayLabel(day: string): string {
