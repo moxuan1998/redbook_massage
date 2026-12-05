@@ -1,3 +1,9 @@
+export const SOURCE: Record<string, string> = {
+  meituan: "美团",
+  douyin: "抖音",
+  xiaohongshu: "小红书",
+}
+
 export const CATEGORY: Record<string, string> = {
   brush: "刷单",
   rent: "房租",

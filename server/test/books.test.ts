@@ -26,7 +26,7 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
     services: Array<{ id: number; name: string }>
   }>(await app.request("/api/catalog"))
   const hai = catalog.technicians.find((person) => person.name === "大海")
-  const foot = catalog.services.find((item) => item.name === "足疗")
+  const foot = catalog.services.find((item) => item.name === "组合套餐")
   assert.ok(hai && foot)
 
   const created = await app.request("/api/clocks", {
@@ -35,10 +35,11 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
     body: JSON.stringify({ occurredOn: today, technicianId: hai.id, serviceId: foot.id, amount: 100, note: "美团到手" }),
   })
   assert.equal(created.status, 200)
-  const clock = (await json<{ clock: { amountCents: number; note: string; technicianName: string } }>(created)).clock
+  const clock = (await json<{ clock: { amountCents: number; note: string; technicianName: string; source: string } }>(created)).clock
   assert.equal(clock.amountCents, 10000)
   assert.equal(clock.technicianName, "大海")
   assert.equal(clock.note, "美团到手")
+  assert.equal(clock.source, "meituan")
 
   const spent = await app.request("/api/expenses", {
     method: "POST",
@@ -53,6 +54,7 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
     balanceCents: number
     byTechnician: Array<{ name: string; count: number; incomeCents: number }>
     byCategory: Array<{ category: string; amountCents: number }>
+    bySource: Array<{ source: string; incomeCents: number }>
   }>(await app.request(`/api/books?from=${today}&to=${today}`))
   assert.equal(books.incomeCents, 10000)
   assert.equal(books.expenseCents, 3000)
@@ -60,6 +62,19 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
   assert.equal(books.byTechnician[0].name, "大海")
   assert.equal(books.byTechnician[0].count, 1)
   assert.equal(books.byCategory[0].category, "brush")
+  assert.equal(books.bySource[0].source, "meituan")
+  assert.equal(books.bySource[0].incomeCents, 10000)
+
+  const priced = await json<{ services: Array<{ name: string; priceCents: number; active: boolean }> }>(
+    await app.request("/api/catalog"),
+  )
+  const active = priced.services.filter((item) => item.active)
+  assert.equal(active[0].name, "【店长主推】三法深层SPA 120分钟")
+  assert.equal(active[0].priceCents, 97500)
+  assert.equal(active[active.length - 1].name, "组合套餐")
+  for (let i = 1; i < active.length; i += 1) {
+    assert.ok(active[i - 1].priceCents >= active[i].priceCents)
+  }
 
   const yesterday = addCalendarDays(today, -1)
   const other = await json<{ incomeCents: number; expenseCents: number }>(
@@ -77,7 +92,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
     services: Array<{ id: number; name: string; priceCents: number }>
   }>(await app.request("/api/catalog"))
   const mei = catalog.technicians.find((person) => person.name === "阿美")
-  const neck = catalog.services.find((item) => item.name === "肩颈")
+  const neck = catalog.services.find((item) => item.name === "古法足浴 80分钟")
   assert.ok(mei && neck)
 
   const created = await app.request("/api/clocks", {
@@ -100,7 +115,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
     days: Array<{ day: string; incomeCents: number }>
     months: Array<{ month: string; incomeCents: number; expenseCents: number }>
   }>(await app.request(`/api/books?from=${from}&to=${to}`))
-  assert.equal(month.incomeCents, 9800)
+  assert.equal(month.incomeCents, 39500)
   assert.equal(month.expenseCents, 100000)
   assert.equal(month.days[0].day, today)
   assert.equal(month.months[0].month, today.slice(0, 7))
@@ -110,7 +125,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
   const year = await json<{ incomeCents: number; months: Array<{ month: string }> }>(
     await app.request(`/api/books?from=${yearFrom}&to=${yearTo}`),
   )
-  assert.equal(year.incomeCents, 9800)
+  assert.equal(year.incomeCents, 39500)
   assert.equal(year.months.length, 1)
 
   const patched = await app.request(`/api/clocks/${clockId}`, {
@@ -148,15 +163,26 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
   assert.equal(off.status, 200)
 
   const today = shanghaiDate()
-  const catalog = await json<{ services: Array<{ id: number; name: string }> }>(await app.request("/api/catalog"))
-  const foot = catalog.services.find((item) => item.name === "足疗")
-  assert.ok(foot)
+  const catalog = await json<{
+    technicians: Array<{ id: number; name: string }>
+    services: Array<{ id: number; name: string }>
+  }>(await app.request("/api/catalog"))
+  const foot = catalog.services.find((item) => item.name === "组合套餐")
+  const hai = catalog.technicians.find((person) => person.name === "大海")
+  assert.ok(foot && hai)
   const refused = await app.request("/api/clocks", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ occurredOn: today, technicianId: id, serviceId: foot.id, amount: 10 }),
   })
   assert.equal(refused.status, 400)
+  const badSource = await app.request("/api/clocks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ occurredOn: today, technicianId: hai.id, serviceId: foot.id, amount: 10, source: "wechat" }),
+  })
+  assert.equal(badSource.status, 400)
+  assert.equal(((await badSource.json()) as { error: string }).error, "来源请选美团、抖音或小红书")
   const bad = await app.request("/api/expenses", {
     method: "POST",
     headers: { "content-type": "application/json" },

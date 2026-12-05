@@ -52,6 +52,7 @@ export function migrate(db: DatabaseSync) {
       service_id INTEGER REFERENCES services(id),
       service_name TEXT NOT NULL,
       amount_cents INTEGER NOT NULL,
+      source TEXT NOT NULL DEFAULT 'meituan',
       note TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
@@ -65,19 +66,52 @@ export function migrate(db: DatabaseSync) {
       created_at TEXT NOT NULL
     );
   `)
+  const columns = db.prepare(`PRAGMA table_info(clocks)`).all() as Array<{ name: string }>
+  if (!columns.some((column) => column.name === "source")) {
+    db.exec(`ALTER TABLE clocks ADD COLUMN source TEXT NOT NULL DEFAULT 'meituan'`)
+  }
+}
+
+export const MENU: Array<[string, number]> = [
+  ["【店长主推】三法深层SPA 120分钟", 97500],
+  ["【手部体验】90分钟", 69500],
+  ["【头等舱】60分钟", 69500],
+  ["【门店必点】三法深层SPA 90分钟", 68700],
+  ["精油SPA 90分钟", 62900],
+  ["精油SPA 60分钟", 62900],
+  ["古法足浴 80分钟", 39500],
+  ["【门店必点】三法深层SPA 60分钟", 38700],
+  ["意式芳香足疗 60分钟", 38700],
+  ["养生精油SPA 30分钟", 21700],
+  ["足疗90分钟+采耳", 18700],
+  ["特惠精油SPA 90分钟", 17700],
+  ["足疗60分钟+采耳", 15700],
+  ["1小时足浴票+采耳", 5500],
+  ["组合套餐", 5200],
+]
+
+const RETIRED_SERVICES = ["足疗", "中式推拿", "肩颈", "采耳", "精油SPA"]
+
+export function ensureMenu(db: DatabaseSync) {
+  const find = db.prepare(`SELECT id FROM services WHERE name = ?`)
+  const insert = db.prepare(`INSERT INTO services (name, price_cents) VALUES (?, ?)`)
+  const refresh = db.prepare(`UPDATE services SET price_cents = ?, active = 1 WHERE name = ?`)
+  for (const [name, price] of MENU) {
+    if (find.get(name)) refresh.run(price, name)
+    else insert.run(name, price)
+  }
+  const detach = db.prepare(
+    `UPDATE clocks SET service_id = NULL WHERE service_id IN (SELECT id FROM services WHERE name = ?)`,
+  )
+  const remove = db.prepare(`DELETE FROM services WHERE name = ?`)
+  for (const name of RETIRED_SERVICES) {
+    detach.run(name)
+    remove.run(name)
+  }
 }
 
 export function seed(db: DatabaseSync) {
   const tech = db.prepare(`INSERT INTO technicians (name) VALUES (?)`)
   for (const name of ["阿强", "阿美", "小周", "大海"]) tech.run(name)
-  const service = db.prepare(`INSERT INTO services (name, price_cents) VALUES (?, ?)`)
-  for (const [name, price] of [
-    ["足疗", 12800],
-    ["中式推拿", 16800],
-    ["肩颈", 9800],
-    ["采耳", 6800],
-    ["精油SPA", 29800],
-  ] as const) {
-    service.run(name, price)
-  }
+  ensureMenu(db)
 }

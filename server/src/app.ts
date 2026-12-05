@@ -3,7 +3,7 @@ import { Hono } from "hono"
 import { cors } from "hono/cors"
 
 import { HttpError } from "./errors.js"
-import { EXPENSE_CATEGORIES, isExpenseCategory, yuanToCents, type ExpenseCategory } from "./money.js"
+import { EXPENSE_CATEGORIES, isExpenseCategory, isSource, yuanToCents, type ExpenseCategory, type Source } from "./money.js"
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -17,6 +17,7 @@ type ClockRow = {
   service_id: number | null
   service_name: string
   amount_cents: number
+  source: Source
   note: string
 }
 type ExpenseRow = {
@@ -76,6 +77,7 @@ export function createApp(db: DatabaseSync) {
       serviceId: row.service_id,
       serviceName: row.service_name,
       amountCents: row.amount_cents,
+      source: row.source,
       note: row.note,
     }
   }
@@ -122,7 +124,7 @@ export function createApp(db: DatabaseSync) {
   app.get("/api/catalog", (c) => {
     const technicians = db.prepare(`SELECT id, name, active FROM technicians ORDER BY active DESC, id`).all() as Technician[]
     const services = db
-      .prepare(`SELECT id, name, price_cents, active FROM services ORDER BY active DESC, id`)
+      .prepare(`SELECT id, name, price_cents, active FROM services ORDER BY active DESC, price_cents DESC, id`)
       .all() as Service[]
     return c.json({
       technicians: technicians.map(presentTech),
@@ -189,6 +191,7 @@ export function createApp(db: DatabaseSync) {
       technicianId?: unknown
       serviceId?: unknown
       amount?: unknown
+      source?: unknown
       note?: unknown
     },
     allowInactive = false,
@@ -198,6 +201,8 @@ export function createApp(db: DatabaseSync) {
     const service = getService(Number(body.serviceId))
     if (!allowInactive && !tech.active) throw new HttpError(400, "这个技师已停用")
     if (!allowInactive && !service.active) throw new HttpError(400, "这个项目已停用")
+    const source = body.source === undefined || body.source === "" ? "meituan" : body.source
+    if (!isSource(source)) throw new HttpError(400, "来源请选美团、抖音或小红书")
     return {
       occurredOn,
       technicianId: tech.id,
@@ -205,6 +210,7 @@ export function createApp(db: DatabaseSync) {
       serviceId: service.id,
       serviceName: service.name,
       amountCents: yuanToCents(body.amount),
+      source,
       note: String(body.note ?? "").trim().slice(0, 40),
     }
   }
@@ -213,7 +219,7 @@ export function createApp(db: DatabaseSync) {
     const { from, to } = rangeOf(c.req.query("from"), c.req.query("to"))
     const clocks = db
       .prepare(
-        `SELECT id, occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, note
+        `SELECT id, occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note
          FROM clocks WHERE occurred_on >= ? AND occurred_on <= ? ORDER BY occurred_on DESC, id DESC`,
       )
       .all(from, to) as ClockRow[]
@@ -270,6 +276,18 @@ export function createApp(db: DatabaseSync) {
       .map(([category, amountCents]) => ({ category, amountCents }))
       .sort((a, b) => b.amountCents - a.amountCents)
 
+    const sourceOrder = ["meituan", "douyin", "xiaohongshu"]
+    const sourceMap = new Map<string, { count: number; incomeCents: number }>()
+    for (const row of clocks) {
+      const bucket = sourceMap.get(row.source) ?? { count: 0, incomeCents: 0 }
+      bucket.count += 1
+      bucket.incomeCents += row.amount_cents
+      sourceMap.set(row.source, bucket)
+    }
+    const bySource = sourceOrder
+      .filter((source) => sourceMap.has(source))
+      .map((source) => ({ source, ...sourceMap.get(source)! }))
+
     return c.json({
       from,
       to,
@@ -280,6 +298,7 @@ export function createApp(db: DatabaseSync) {
       months,
       byTechnician,
       byCategory,
+      bySource,
       clocks: clocks.map(presentClock),
       expenses: expenses.map(presentExpense),
     })
@@ -291,8 +310,8 @@ export function createApp(db: DatabaseSync) {
     const result = db
       .prepare(
         `INSERT INTO clocks
-          (occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          (occurred_on, technician_id, technician_name, service_id, service_name, amount_cents, source, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         clock.occurredOn,
@@ -301,6 +320,7 @@ export function createApp(db: DatabaseSync) {
         clock.serviceId,
         clock.serviceName,
         clock.amountCents,
+        clock.source,
         clock.note,
         new Date().toISOString(),
       )
@@ -317,7 +337,7 @@ export function createApp(db: DatabaseSync) {
     db.prepare(
       `UPDATE clocks
        SET occurred_on = ?, technician_id = ?, technician_name = ?, service_id = ?, service_name = ?,
-           amount_cents = ?, note = ?
+           amount_cents = ?, source = ?, note = ?
        WHERE id = ?`,
     ).run(
       clock.occurredOn,
@@ -326,6 +346,7 @@ export function createApp(db: DatabaseSync) {
       clock.serviceId,
       clock.serviceName,
       clock.amountCents,
+      clock.source,
       clock.note,
       id,
     )

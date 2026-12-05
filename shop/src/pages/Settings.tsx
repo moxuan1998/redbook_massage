@@ -73,7 +73,7 @@ export function SettingsPage() {
 
       <section className="card">
         <h2>项目</h2>
-        <p className="formula">参考价只是记账时的默认收入，每一笔仍可以改成实际到手。</p>
+        <p className="formula">按价格从高到低。参考价是记账时的默认收入，每一笔仍可以改成实际到手。</p>
         {services.map((item) => (
           <div className="row" key={item.id}>
             <span className={item.active ? "" : "muted-name"}>

@@ -115,10 +115,8 @@ h1, h2, p { margin: 0; }
 .chip { padding: 8px 12px; }
 .chip.on, .choice.on { border-color: var(--green); background: #e7f3ec; }
 .choice {
-  display: flex;
+  display: block;
   width: 100%;
-  justify-content: space-between;
-  align-items: center;
   text-align: left;
   padding: 10px 12px;
   margin-bottom: 8px;

@@ -9,6 +9,7 @@ export type Clock = {
   serviceId: number | null
   serviceName: string
   amountCents: number
+  source: string
   note: string
 }
 
@@ -30,6 +31,7 @@ export type Books = {
   months: Array<{ month: string; incomeCents: number; expenseCents: number; balanceCents: number }>
   byTechnician: Array<{ name: string; count: number; incomeCents: number }>
   byCategory: Array<{ category: string; amountCents: number }>
+  bySource: Array<{ source: string; count: number; incomeCents: number }>
   clocks: Clock[]
   expenses: Expense[]
 }

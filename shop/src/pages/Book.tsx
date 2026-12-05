@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { api } from "../api"
 import {
   CATEGORY,
+  SOURCE,
   addDays,
   dayLabel,
   monthEnd,
@@ -116,6 +117,21 @@ export function BookPage() {
       </div>
       <p className="formula">收入是这笔真正到手的钱。团购填店铺到手价。结余 = 收入 − 支出。</p>
 
+      {books && books.bySource.length > 0 && (
+        <section className="card">
+          <h2>来源</h2>
+          {books.bySource.map((row) => (
+            <div className="row" key={row.source}>
+              <span>
+                {SOURCE[row.source] || row.source}
+                <small>{row.count} 钟</small>
+              </span>
+              <strong>{yuan(row.incomeCents)}</strong>
+            </div>
+          ))}
+        </section>
+      )}
+
       {books && books.byTechnician.length > 0 && (
         <section className="card">
           <h2>技师</h2>
@@ -207,7 +223,10 @@ export function BookPage() {
                 </strong>
                 <span>{yuan(row.amountCents)}</span>
               </div>
-              {row.note && <div className="sub">{row.note}</div>}
+              <div className="sub">
+                {SOURCE[row.source] || row.source}
+                {row.note ? ` · ${row.note}` : ""}
+              </div>
             </button>
           ))}
           <h2 className="section-title">支出</h2>
@@ -290,6 +309,7 @@ function ClockSheet({
   onDone: () => void
 }) {
   const [occurredOn, setOccurredOn] = useState(clock?.occurredOn || day)
+  const [source, setSource] = useState(clock?.source || "meituan")
   const [technicianId, setTechnicianId] = useState(clock?.technicianId || 0)
   const [serviceId, setServiceId] = useState(clock?.serviceId || 0)
   const [amount, setAmount] = useState(clock ? String(clock.amountCents / 100) : "")
@@ -304,7 +324,7 @@ function ClockSheet({
 
   function save() {
     setPending(true)
-    const body = { occurredOn, technicianId, serviceId, amount, note }
+    const body = { occurredOn, technicianId, serviceId, amount, source, note }
     const path = clock ? `/api/clocks/${clock.id}` : "/api/clocks"
     api(path, { method: clock ? "PATCH" : "POST", body })
       .then(() => onDone())
@@ -337,6 +357,14 @@ function ClockSheet({
         {error && <div className="error">{error}</div>}
         <span className="sheet-label">哪一天</span>
         <input className="field" type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} />
+        <span className="sheet-label">来源</span>
+        <div className="chips">
+          {Object.entries(SOURCE).map(([key, label]) => (
+            <button key={key} className={source === key ? "chip on" : "chip"} onClick={() => setSource(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <span className="sheet-label">技师</span>
         <div className="chips">
           {technicians.map((person) => (
@@ -350,7 +378,7 @@ function ClockSheet({
           ))}
         </div>
         <span className="sheet-label">项目</span>
-        {services.map((item) => (
+        {[...services].sort((a, b) => b.priceCents - a.priceCents || a.id - b.id).map((item) => (
           <button
             key={item.id}
             className={item.id === serviceId ? "choice on" : "choice"}

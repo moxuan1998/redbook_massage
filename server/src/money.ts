@@ -3,6 +3,13 @@ import { HttpError } from "./errors.js"
 export const EXPENSE_CATEGORIES = ["brush", "rent", "utilities", "supplies", "other"] as const
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
 
+export const SOURCES = ["meituan", "douyin", "xiaohongshu"] as const
+export type Source = (typeof SOURCES)[number]
+
+export function isSource(value: unknown): value is Source {
+  return typeof value === "string" && (SOURCES as readonly string[]).includes(value)
+}
+
 export function yuanToCents(input: unknown): number {
   if (typeof input === "number") {
     if (!Number.isFinite(input) || input < 0) throw new HttpError(400, "金额不对")
