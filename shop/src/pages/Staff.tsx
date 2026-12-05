@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 
 import { api } from "../api"
 import { SOURCE, addDays, dayLabel, monthEnd, monthStart, periodLabel, shanghaiToday, shiftMonth, weekEnd, weekStart, yuan } from "../format"
-import type { Books } from "../types"
+import type { Books, Technician } from "../types"
 
 type Period = "day" | "week" | "month" | "year"
 
@@ -18,17 +18,29 @@ export function StaffPage() {
   const [period, setPeriod] = useState<Period>("week")
   const [day, setDay] = useState(shanghaiToday())
   const [books, setBooks] = useState<Books | null>(null)
+  const [technicians, setTechnicians] = useState<Technician[]>([])
+  const [selected, setSelected] = useState("")
   const [error, setError] = useState("")
   const range = rangeOf(period, day)
 
   useEffect(() => {
-    api<Books>(`/api/books?from=${range.from}&to=${range.to}`)
-      .then((next) => {
-        setBooks(next)
+    Promise.all([
+      api<Books>(`/api/books?from=${range.from}&to=${range.to}`),
+      api<{ technicians: Technician[] }>("/api/catalog"),
+    ])
+      .then(([nextBooks, catalog]) => {
+        setBooks(nextBooks)
+        setTechnicians(catalog.technicians)
         setError("")
       })
       .catch((err: Error) => setError(err.message))
   }, [range.from, range.to])
+
+  const names = [
+    ...technicians.map((person) => person.name),
+    ...(books?.byTechnician.map((row) => row.name).filter((name) => !technicians.some((person) => person.name === name)) ?? []),
+  ]
+  const shown = (books?.byTechnician ?? []).filter((row) => selected === "" || row.name === selected)
 
   function shift(delta: number) {
     if (period === "day") setDay(addDays(day, delta))
@@ -74,8 +86,20 @@ export function StaffPage() {
       </div>
       {error && <div className="error">{error}</div>}
       <p className="formula">这里是技师拿到的一半。这笔钱不算店铺收入。</p>
-      {books && books.byTechnician.length === 0 && <div className="card empty">这段时间还没有上钟</div>}
-      {books?.byTechnician.map((tech) => (
+      <div className="chips">
+        <button className={selected === "" ? "chip on" : "chip"} onClick={() => setSelected("")}>
+          全部
+        </button>
+        {names.map((name) => (
+          <button key={name} className={selected === name ? "chip on" : "chip"} onClick={() => setSelected(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {books && shown.length === 0 && (
+        <div className="card empty">{selected ? `${selected}这段时间还没有上钟` : "这段时间还没有上钟"}</div>
+      )}
+      {shown.map((tech) => (
         <article className="card" key={tech.name}>
           <div className="line-top">
             <strong>{tech.name}</strong>
@@ -84,7 +108,7 @@ export function StaffPage() {
           <div className="sub">
             {tech.count} 钟 · 费用 {yuan(tech.feeCents)}
           </div>
-          {books.clocks
+          {(books?.clocks ?? [])
             .filter((clock) => clock.technicianName === tech.name)
             .map((clock) => (
               <div className="clock-line" key={clock.id}>
