@@ -110,8 +110,28 @@ export function ensureMenu(db: DatabaseSync) {
   }
 }
 
+export const STAFF = ["千千", "婉婉", "老板"]
+const RETIRED_STAFF = ["阿强", "阿美", "小周", "大海", "小林"]
+
+export function ensureStaff(db: DatabaseSync) {
+  const find = db.prepare(`SELECT id FROM technicians WHERE name = ?`)
+  const insert = db.prepare(`INSERT INTO technicians (name) VALUES (?)`)
+  const activate = db.prepare(`UPDATE technicians SET active = 1 WHERE name = ?`)
+  for (const name of STAFF) {
+    if (find.get(name)) activate.run(name)
+    else insert.run(name)
+  }
+  const detach = db.prepare(
+    `UPDATE clocks SET technician_id = NULL WHERE technician_id IN (SELECT id FROM technicians WHERE name = ?)`,
+  )
+  const remove = db.prepare(`DELETE FROM technicians WHERE name = ?`)
+  for (const name of RETIRED_STAFF) {
+    detach.run(name)
+    remove.run(name)
+  }
+}
+
 export function seed(db: DatabaseSync) {
-  const tech = db.prepare(`INSERT INTO technicians (name) VALUES (?)`)
-  for (const name of ["阿强", "阿美", "小周", "大海"]) tech.run(name)
+  ensureStaff(db)
   ensureMenu(db)
 }

@@ -25,7 +25,11 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
     technicians: Array<{ id: number; name: string }>
     services: Array<{ id: number; name: string }>
   }>(await app.request("/api/catalog"))
-  const hai = catalog.technicians.find((person) => person.name === "大海")
+  assert.deepEqual(
+    catalog.technicians.map((person) => person.name),
+    ["千千", "婉婉", "老板"],
+  )
+  const hai = catalog.technicians.find((person) => person.name === "千千")
   const foot = catalog.services.find((item) => item.name === "组合套餐")
   assert.ok(hai && foot)
 
@@ -37,7 +41,7 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
   assert.equal(created.status, 200)
   const clock = (await json<{ clock: { amountCents: number; note: string; technicianName: string; source: string } }>(created)).clock
   assert.equal(clock.amountCents, 10000)
-  assert.equal(clock.technicianName, "大海")
+  assert.equal(clock.technicianName, "千千")
   assert.equal(clock.note, "美团到手")
   assert.equal(clock.source, "meituan")
 
@@ -59,7 +63,7 @@ test("a clock and an expense land on that day, and nowhere else", async () => {
   assert.equal(books.incomeCents, 10000)
   assert.equal(books.expenseCents, 3000)
   assert.equal(books.balanceCents, 7000)
-  assert.equal(books.byTechnician[0].name, "大海")
+  assert.equal(books.byTechnician[0].name, "千千")
   assert.equal(books.byTechnician[0].count, 1)
   assert.equal(books.byCategory[0].category, "brush")
   assert.equal(books.bySource[0].source, "meituan")
@@ -91,7 +95,7 @@ test("month and year roll the same entries up, and a correction rewrites the tot
     technicians: Array<{ id: number; name: string }>
     services: Array<{ id: number; name: string; priceCents: number }>
   }>(await app.request("/api/catalog"))
-  const mei = catalog.technicians.find((person) => person.name === "阿美")
+  const mei = catalog.technicians.find((person) => person.name === "婉婉")
   const neck = catalog.services.find((item) => item.name === "古法足浴 80分钟")
   assert.ok(mei && neck)
 
@@ -168,7 +172,7 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
     services: Array<{ id: number; name: string }>
   }>(await app.request("/api/catalog"))
   const foot = catalog.services.find((item) => item.name === "组合套餐")
-  const hai = catalog.technicians.find((person) => person.name === "大海")
+  const hai = catalog.technicians.find((person) => person.name === "千千")
   assert.ok(foot && hai)
   const refused = await app.request("/api/clocks", {
     method: "POST",
