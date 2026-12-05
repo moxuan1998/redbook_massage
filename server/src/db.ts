@@ -95,10 +95,8 @@ const RETIRED_SERVICES = ["足疗", "中式推拿", "肩颈", "采耳", "精油S
 export function ensureMenu(db: DatabaseSync) {
   const find = db.prepare(`SELECT id FROM services WHERE name = ?`)
   const insert = db.prepare(`INSERT INTO services (name, price_cents) VALUES (?, ?)`)
-  const refresh = db.prepare(`UPDATE services SET price_cents = ?, active = 1 WHERE name = ?`)
   for (const [name, price] of MENU) {
-    if (find.get(name)) refresh.run(price, name)
-    else insert.run(name, price)
+    if (!find.get(name)) insert.run(name, price)
   }
   const detach = db.prepare(
     `UPDATE clocks SET service_id = NULL WHERE service_id IN (SELECT id FROM services WHERE name = ?)`,

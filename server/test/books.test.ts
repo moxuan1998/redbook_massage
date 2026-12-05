@@ -4,7 +4,7 @@ import test from "node:test"
 import { DatabaseSync } from "node:sqlite"
 
 import { createApp } from "../src/app.js"
-import { migrate, seed } from "../src/db.js"
+import { ensureMenu, migrate, seed } from "../src/db.js"
 import { addCalendarDays, monthEnd, monthStart, shanghaiDate, weekEnd, weekStart } from "../src/dates.js"
 
 function setup() {
@@ -287,4 +287,61 @@ test("catalog names can be added and turned off, and a bad amount is refused", a
     body: JSON.stringify({ occurredOn: today, category: "brush", amount: -1 }),
   })
   assert.equal(bad.status, 400)
+})
+
+test("turning a service off keeps the clocks that already used it", async () => {
+  const db = new DatabaseSync(":memory:")
+  migrate(db)
+  seed(db)
+  const app = createApp(db)
+  const today = shanghaiDate()
+  const catalog = await json<{
+    technicians: Array<{ id: number; name: string }>
+    services: Array<{ id: number; name: string; priceCents: number }>
+  }>(await app.request("/api/catalog"))
+  const person = catalog.technicians.find((row) => row.name === "老板")
+  const service = catalog.services.find((row) => row.name === "【头等舱】60分钟")
+  assert.ok(person && service)
+  const created = await app.request("/api/clocks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ occurredOn: today, technicianId: person.id, serviceId: service.id, amount: 695 }),
+  })
+  const clock = (await json<{ clock: { id: number; serviceName: string; amountCents: number } }>(created)).clock
+
+  const off = await app.request(`/api/services/${service.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ active: false, price: 1 }),
+  })
+  assert.equal(off.status, 200)
+  ensureMenu(db)
+
+  const after = await json<{
+    services: Array<{ id: number; name: string; priceCents: number; active: boolean }>
+  }>(await app.request("/api/catalog"))
+  const parked = after.services.find((row) => row.id === service.id)
+  assert.ok(parked)
+  assert.equal(parked.name, "【头等舱】60分钟")
+  assert.equal(parked.active, false)
+  assert.equal(parked.priceCents, 100)
+  assert.equal(after.services.at(-1)?.id, service.id)
+
+  const books = await json<{
+    incomeCents: number
+    clocks: Array<{ id: number; serviceName: string; amountCents: number; technicianName: string }>
+  }>(await app.request(`/api/books?from=${today}&to=${today}`))
+  const kept = books.clocks.find((row) => row.id === clock.id)
+  assert.ok(kept)
+  assert.equal(kept.serviceName, "【头等舱】60分钟")
+  assert.equal(kept.technicianName, "老板")
+  assert.equal(kept.amountCents, 69500)
+  assert.equal(books.incomeCents, 34750)
+
+  const refused = await app.request("/api/clocks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ occurredOn: today, technicianId: person.id, serviceId: service.id, amount: 10 }),
+  })
+  assert.equal(refused.status, 400)
 })

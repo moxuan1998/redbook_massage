@@ -370,14 +370,23 @@ function ClockSheet({
         </div>
         <span className="sheet-label">项目</span>
         <div className="choice-scroll">
-          {[...services].sort((a, b) => b.priceCents - a.priceCents || a.id - b.id).map((item) => (
+          {[...services]
+            .sort((a, b) => {
+              if (clock?.serviceId === a.id) return -1
+              if (clock?.serviceId === b.id) return 1
+              return b.priceCents - a.priceCents || a.id - b.id
+            })
+            .map((item) => (
             <button
               key={item.id}
               className={item.id === serviceId ? "choice on" : "choice"}
               onClick={() => chooseService(item)}
             >
               {item.name}
-              <small>参考价 {yuan(item.priceCents)}</small>
+              <small>
+                参考价 {yuan(item.priceCents)}
+                {item.active ? "" : " · 已停用"}
+              </small>
             </button>
           ))}
         </div>

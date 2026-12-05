@@ -43,6 +43,7 @@ function ServiceEditor({
         maxLength={40}
         onChange={(event) => setName(event.target.value)}
       />
+      {!item.active && <div className="sub">已停用，已经记下的账还在</div>}
       <div className="service-actions">
         <input className="field" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
         <button className="primary" disabled={pending || name.trim() === "" || price.trim() === ""} onClick={save}>

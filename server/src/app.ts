@@ -127,7 +127,7 @@ export function createApp(db: DatabaseSync) {
   app.get("/api/catalog", (c) => {
     const technicians = db.prepare(`SELECT id, name, active FROM technicians ORDER BY active DESC, id`).all() as Technician[]
     const services = db
-      .prepare(`SELECT id, name, price_cents, active FROM services ORDER BY active DESC, price_cents DESC, id`)
+      .prepare(`SELECT id, name, price_cents, active FROM services ORDER BY price_cents DESC, id`)
       .all() as Service[]
     return c.json({
       technicians: technicians.map(presentTech),
