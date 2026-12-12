@@ -1,6 +1,6 @@
 # 舒沐里 SPA｜X 冷启动工作区
 
-当前只做大理古城门店的 X 获客。先看[同行研究](x-research.md)，再把[操作指令](grok-4.7.md)和[公开样本](x-sample.csv)交给 Grok 4.7。研究不等于获准发布。
+当前只做大理古城门店的 X 获客。当前助手按[运营手册](twitter/operations.md)直接使用[同行研究](x-research.md)和[公开样本](x-sample.csv)，无需切换模型。研究不等于获准发布。
 
 先读[老号复盘](twitter/account-history/README.md)与[运营规则](AGENTS.md)。第一轮用 [12 个选题](twitter/experiments/round1.csv)探索本地需求；第二轮再做路线和时间的配对实验。工具只读本地 CSV，无需账号、依赖包或 API 密钥，不会发帖。
 
